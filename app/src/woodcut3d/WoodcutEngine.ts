@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import type { VantageAnchor } from '@antecedent/core';
+import type { StoryBeat } from '../content/part1-beats';
 import { createProceduralWoodcutBundle, type WoodcutTextureBundle } from './textures/ProceduralWoodcutTextures';
 import { createEngravingCompositeMaterial, createSkyDomeMaterial } from './shaders/WoodcutShader';
-import { buildStationScene, type StationSceneHandle } from './StationWorldBuilder';
+import { buildTableauRelief, type TableauReliefHandle } from './TableauReliefBuilder';
 import { buildRiverScene, type RiverSceneHandle, type RiverLandmark } from './RiverWorldBuilder';
 
 export interface RiverTelemetry {
-  rudder: number; // -1..1
-  throttle: number; // 0..1 (Dead Slow .. Full)
+  rudder: number;
+  throttle: number;
   fathoms: string;
   shoalWarning: boolean;
   hoveredLandmark: RiverLandmark | null;
@@ -20,8 +20,6 @@ export class WoodcutEngine {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private bundle: WoodcutTextureBundle;
-  private texLoader: THREE.TextureLoader;
-  private loadedTextures = new Map<string, THREE.Texture>();
 
   private colorTarget: THREE.WebGLRenderTarget;
   private normalTarget: THREE.WebGLRenderTarget;
@@ -32,24 +30,20 @@ export class WoodcutEngine {
   private compositeCam: THREE.OrthographicCamera;
   private compositeMat: THREE.ShaderMaterial;
 
-  private activeMode: 'station' | 'river' = 'station';
-  private activeSceneId = 'I.1';
-  private stationHandle: StationSceneHandle | null = null;
+  private activeMode: 'tableau' | 'river' = 'tableau';
+  private activeBeatId = '';
+  private tableauHandle: TableauReliefHandle | null = null;
   private riverHandle: RiverSceneHandle | null = null;
 
-  // Station camera interpolation + free look
-  private currentAnchorIdx = 0;
-  private camPos = new THREE.Vector3(0, 2.15, 5.4);
-  private camLook = new THREE.Vector3(0, 1.9, -6);
-  private targetCamPos = new THREE.Vector3(0, 2.15, 5.4);
-  private targetCamLook = new THREE.Vector3(0, 1.9, -6);
-  private targetFov = 50;
   private pointerLook = { x: 0, y: 0 };
+  private targetPointerLook = { x: 0, y: 0 };
+  private cardOffset: [number, number, number] = [0, 0, 0];
+  private smoothOffset = new THREE.Vector3();
   private loupeActive = false;
   private loupePos = { x: 0.5, y: 0.5 };
 
   // River navigation state
-  private riverT = 0.04;
+  private riverT = 0.06;
   private riverLateral = 0;
   private rudder = 0;
   private throttle = 0.45;
@@ -61,8 +55,8 @@ export class WoodcutEngine {
   private keys = new Set<string>();
   private tremor = 0;
 
-  private darkness = 0.08;
-  private targetDarkness = 0.08;
+  private darkness = 0.05;
+  private targetDarkness = 0.05;
   private dissolve = 0;
   private animFrame = 0;
   private clock = new THREE.Clock();
@@ -88,31 +82,33 @@ export class WoodcutEngine {
 
     const dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 2.0);
     this.renderer = new THREE.WebGLRenderer({
-      antialias: false,
+      antialias: true,
       powerPreference: 'high-performance',
       alpha: false,
     });
     this.renderer.setPixelRatio(dpr);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setSize(container.clientWidth || 800, container.clientHeight || 600);
+    this.renderer.setClearColor(new THREE.Color(1, 0, 0), 1);
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(
-      50,
+      48,
       (container.clientWidth || 800) / (container.clientHeight || 600),
       0.1,
-      160
+      180
     );
 
     this.bundle = createProceduralWoodcutBundle();
-    this.texLoader = new THREE.TextureLoader();
 
     const w = Math.max(1, Math.floor((container.clientWidth || 800) * dpr));
     const h = Math.max(1, Math.floor((container.clientHeight || 600) * dpr));
 
     this.colorTarget = new THREE.WebGLRenderTarget(w, h, {
-      minFilter: THREE.NearestFilter,
-      magFilter: THREE.NearestFilter,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
       type: THREE.UnsignedByteType,
     });
     this.colorTarget.depthTexture = new THREE.DepthTexture(w, h);
@@ -125,15 +121,9 @@ export class WoodcutEngine {
       type: THREE.UnsignedByteType,
     });
 
-    // Clear color encodes tone=1.0 (paper ground) so empty sky never turns black
-    this.renderer.setClearColor(new THREE.Color(1, 0, 0), 1);
-
     this.skyMat = createSkyDomeMaterial(this.bundle);
-    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(125, 24, 16), this.skyMat);
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(130, 24, 16), this.skyMat);
     this.scene.add(this.skyDome);
-
-    this.resizeObserver = new ResizeObserver(() => this.resize());
-    this.resizeObserver.observe(this.container);
 
     this.compositeScene = new THREE.Scene();
     this.compositeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -146,30 +136,20 @@ export class WoodcutEngine {
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.compositeMat);
     this.compositeScene.add(quad);
 
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(this.container);
     this.bindEvents();
-    this.loadScene('I.1', 'folio');
     this.startLoop();
   }
 
-  private getOrLoadTexture = (url: string): THREE.Texture => {
-    const existing = this.loadedTextures.get(url);
-    if (existing) return existing;
-    const tex = this.texLoader.load(url);
-    this.loadedTextures.set(url, tex);
-    return tex;
-  };
-
   private bindEvents(): void {
-    const onResize = () => this.resize();
-    window.addEventListener('resize', onResize);
-
     const el = this.renderer.domElement;
     const onMove = (e: PointerEvent) => {
       const rect = el.getBoundingClientRect();
       const nx = (e.clientX - rect.left) / Math.max(rect.width, 1);
       const ny = (e.clientY - rect.top) / Math.max(rect.height, 1);
-      this.pointerLook.x = (nx - 0.5) * 2;
-      this.pointerLook.y = (ny - 0.5) * 2;
+      this.targetPointerLook.x = (nx - 0.5) * 2;
+      this.targetPointerLook.y = (ny - 0.5) * 2;
       this.loupePos.x = nx;
       this.loupePos.y = 1.0 - ny;
     };
@@ -200,17 +180,17 @@ export class WoodcutEngine {
     this.compositeMat.uniforms.uResolution.value.set(rw, rh);
   }
 
-  loadScene(sceneId: string, mode: 'folio' | 'river'): void {
-    if (this.activeSceneId === sceneId && (this.stationHandle || this.riverHandle)) return;
-
+  loadBeat(beat: StoryBeat): void {
+    if (this.activeBeatId === beat.id) return;
+    this.activeBeatId = beat.id;
+    this.activeMode = beat.mode;
+    this.targetDarkness = beat.darkness;
     this.dissolve = 1.0;
-    this.activeSceneId = sceneId;
-    this.activeMode = mode === 'river' ? 'river' : 'station';
 
-    if (this.stationHandle) {
-      this.scene.remove(this.stationHandle.group);
-      this.stationHandle.dispose();
-      this.stationHandle = null;
+    if (this.tableauHandle) {
+      this.scene.remove(this.tableauHandle.group);
+      this.tableauHandle.dispose();
+      this.tableauHandle = null;
     }
     if (this.riverHandle) {
       this.scene.remove(this.riverHandle.group);
@@ -218,51 +198,32 @@ export class WoodcutEngine {
       this.riverHandle = null;
     }
 
-    if (this.activeMode === 'station') {
-      this.stationHandle = buildStationScene(sceneId, this.bundle, this.getOrLoadTexture);
-      this.scene.add(this.stationHandle.group);
-      this.setVantageAnchor(0, true);
+    if (beat.mode === 'tableau') {
+      this.skyDome.visible = false;
+      this.tableauHandle = buildTableauRelief(
+        beat.scenePlate ?? './assets/scenes/scene_01_nellie_thames.jpg',
+        beat.atmosphere,
+        beat.accentType ?? 'none',
+        this.bundle
+      );
+      this.scene.add(this.tableauHandle.group);
+      this.camera.position.set(0, 0, 9.2);
+      this.camera.lookAt(0, 0, 0);
+      this.camera.fov = 46;
+      this.camera.updateProjectionMatrix();
     } else {
-      this.riverHandle = buildRiverScene(sceneId, this.bundle);
+      this.skyDome.visible = true;
+      this.riverHandle = buildRiverScene(beat.riverProfile ?? 'coast', this.bundle);
       this.scene.add(this.riverHandle.group);
-      this.riverT = 0.04;
+      this.riverT = 0.06;
       this.riverLateral = 0;
       this.rudder = 0;
       this.capstanProgress = 0;
     }
   }
 
-  getAnchors(): VantageAnchor[] {
-    return this.stationHandle?.anchors ?? [];
-  }
-
-  setVantageAnchor(idx: number, snap = false): void {
-    const anchors = this.getAnchors();
-    if (anchors.length === 0) return;
-    const clamped = Math.max(0, Math.min(anchors.length - 1, idx));
-    this.currentAnchorIdx = clamped;
-    const a = anchors[clamped];
-    this.targetCamPos.set(...a.position);
-    this.targetCamLook.set(...a.lookAt);
-    this.targetFov = a.fov ?? 50;
-    this.targetDarkness = a.darkness;
-    if (snap) {
-      this.camPos.copy(this.targetCamPos);
-      this.camLook.copy(this.targetCamLook);
-      this.darkness = this.targetDarkness;
-    }
-  }
-
-  setAnchorByPassage(passageId: string): number {
-    const anchors = this.getAnchors();
-    let bestIdx = 0;
-    for (let i = 0; i < anchors.length; i++) {
-      if (passageId >= anchors[i].triggerPassageId) bestIdx = i;
-    }
-    if (bestIdx !== this.currentAnchorIdx) {
-      this.setVantageAnchor(bestIdx, false);
-    }
-    return bestIdx;
+  setCardOffset(offset: [number, number, number] = [0, 0, 0]): void {
+    this.cardOffset = offset;
   }
 
   setDarkness(d: number): void {
@@ -289,7 +250,7 @@ export class WoodcutEngine {
   }
 
   setRiverT(t: number): void {
-    this.riverT = THREE.MathUtils.clamp(t, 0.02, 0.96);
+    this.riverT = THREE.MathUtils.clamp(t, 0.04, 0.94);
   }
 
   triggerLeadLine(): string {
@@ -310,7 +271,9 @@ export class WoodcutEngine {
 
   private setSceneUniforms(d: number, outputNormal: number): void {
     this.scene.traverse((obj) => {
-      const mat = (obj as THREE.Mesh).material as THREE.ShaderMaterial | undefined;
+      const mat = (obj as THREE.Mesh).material as unknown as
+        | { uniforms?: Record<string, { value: number }> }
+        | undefined;
       if (!mat?.uniforms) return;
       if (mat.uniforms.uDarkness) mat.uniforms.uDarkness.value = d;
       if (mat.uniforms.uOutputNormal) mat.uniforms.uOutputNormal.value = outputNormal;
@@ -323,7 +286,6 @@ export class WoodcutEngine {
       const dt = Math.min(0.05, this.clock.getDelta());
       const elapsed = this.clock.elapsedTime;
 
-      // FPS governor for smooth mobile/laptop execution
       if (dt > 0) {
         this.fpsSamples.push(1 / dt);
         if (this.fpsSamples.length > 45) {
@@ -334,36 +296,38 @@ export class WoodcutEngine {
       }
 
       this.darkness = THREE.MathUtils.lerp(this.darkness, this.targetDarkness, 1 - Math.exp(-dt * 3.5));
-      this.dissolve = Math.max(0, this.dissolve - dt * 1.35);
+      this.dissolve = Math.max(0, this.dissolve - dt * 1.45);
       this.shoalPulse = Math.max(0, this.shoalPulse - dt * 0.25);
       this.tremor = Math.max(0, this.tremor - dt * 2.4);
+      this.pointerLook.x = THREE.MathUtils.lerp(this.pointerLook.x, this.targetPointerLook.x, 1 - Math.exp(-dt * 5));
+      this.pointerLook.y = THREE.MathUtils.lerp(this.pointerLook.y, this.targetPointerLook.y, 1 - Math.exp(-dt * 5));
 
-      this.skyDome.position.copy(this.camera.position);
-      this.setSceneUniforms(this.darkness, 0.0);
-
-      if (this.activeMode === 'station' && this.stationHandle) {
-        this.stationHandle.update(elapsed, this.darkness);
-        this.camPos.lerp(this.targetCamPos, 1 - Math.exp(-dt * 2.8));
-        this.camLook.lerp(this.targetCamLook, 1 - Math.exp(-dt * 2.8));
-
-        // Option A: subtle free look + parallax lean around each curated vantage anchor
-        const leanX = this.pointerLook.x * 0.18;
-        const leanY = -this.pointerLook.y * 0.1;
+      if (this.activeMode === 'tableau' && this.tableauHandle) {
+        this.smoothOffset.lerp(new THREE.Vector3(...this.cardOffset), 1 - Math.exp(-dt * 2.6));
+        this.tableauHandle.update(
+          elapsed,
+          this.darkness,
+          this.pointerLook.x,
+          this.pointerLook.y,
+          [this.smoothOffset.x, this.smoothOffset.y, this.smoothOffset.z],
+          this.loupeActive,
+          this.loupePos
+        );
         this.camera.position.set(
-          this.camPos.x + leanX,
-          this.camPos.y + leanY,
-          this.camPos.z
+          this.pointerLook.x * 0.48,
+          -this.pointerLook.y * 0.28,
+          9.0
         );
-        const look = new THREE.Vector3(
-          this.camLook.x + this.pointerLook.x * 1.15,
-          this.camLook.y - this.pointerLook.y * 0.55,
-          this.camLook.z
-        );
-        this.camera.lookAt(look);
-        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, this.loupeActive ? 36 : this.targetFov, 0.1);
-        this.camera.updateProjectionMatrix();
-      } else if (this.activeMode === 'river' && this.riverHandle) {
-        // Keyboard helm inputs
+        this.camera.lookAt(0, 0, 0);
+        this.renderer.setRenderTarget(null);
+        this.renderer.render(this.scene, this.camera);
+        return;
+      }
+
+      if (this.activeMode === 'river' && this.riverHandle) {
+        this.skyDome.position.copy(this.camera.position);
+        this.setSceneUniforms(this.darkness, 0.0);
+
         if (!this.autoPilot) {
           let steer = 0;
           if (this.keys.has('a') || this.keys.has('arrowleft')) steer -= 1;
@@ -378,13 +342,11 @@ export class WoodcutEngine {
           this.riverT = Math.min(0.95, this.riverT + dt * 0.011 * this.throttle);
           this.riverLateral = THREE.MathUtils.clamp(this.riverLateral + this.rudder * dt * 4.5, -8.5, 8.5);
         } else {
-          // Auto-Pilot smoothly centers channel and pans gently toward landmarks
           this.rudder = THREE.MathUtils.lerp(this.rudder, -this.riverLateral * 0.12, dt * 2.5);
           this.riverLateral = THREE.MathUtils.lerp(this.riverLateral, Math.sin(this.riverT * 10) * 1.4, dt * 1.2);
           this.capstanSpin += dt * 0.45;
         }
 
-        // Check shoal grazing (non-punitive hull scrape tremor)
         let shoalWarning = false;
         for (const s of this.riverHandle.shoals) {
           if (Math.abs(s.t - this.riverT) < 0.04 && Math.abs(this.riverLateral - s.offset) < s.radius) {
@@ -417,10 +379,9 @@ export class WoodcutEngine {
         viewLook.x += this.pointerLook.x * 3.8;
         viewLook.y -= this.pointerLook.y * 1.5;
 
-        // Spyglass landmark lock
         let hoveredLandmark: RiverLandmark | null = null;
         for (const lm of this.riverHandle.landmarks) {
-          if (Math.abs(lm.t - this.riverT) < 0.13) {
+          if (Math.abs(lm.t - this.riverT) < 0.16) {
             hoveredLandmark = lm;
             if (this.autoPilot || this.spyglassActive) {
               if (!this.discoveredLandmarks.has(lm.id)) {
@@ -446,30 +407,25 @@ export class WoodcutEngine {
           hoveredLandmark,
           capstanProgress: this.capstanProgress,
         });
-      }
 
-      // Pass 1A: Color + Depth target
-      this.renderer.setRenderTarget(this.colorTarget);
-      this.renderer.clear();
-      this.renderer.render(this.scene, this.camera);
-
-      // Pass 1B: View-normal target using shader alpha-discard so foliage cards cast leaf outlines, not boxes
-      if (this.compositeMat.uniforms.uEdgeTier.value < 1.5) {
-        this.setSceneUniforms(this.darkness, 1.0);
-        this.renderer.setRenderTarget(this.normalTarget);
+        this.renderer.setRenderTarget(this.colorTarget);
         this.renderer.clear();
         this.renderer.render(this.scene, this.camera);
-        this.setSceneUniforms(this.darkness, 0.0);
+
+        if (this.compositeMat.uniforms.uEdgeTier.value < 1.5) {
+          this.setSceneUniforms(this.darkness, 1.0);
+          this.renderer.setRenderTarget(this.normalTarget);
+          this.renderer.clear();
+          this.renderer.render(this.scene, this.camera);
+          this.setSceneUniforms(this.darkness, 0.0);
+        }
+
+        this.compositeMat.uniforms.uDarkness.value = this.darkness;
+        this.compositeMat.uniforms.uDissolve.value = this.dissolve;
+
+        this.renderer.setRenderTarget(null);
+        this.renderer.render(this.compositeScene, this.compositeCam);
       }
-
-      // Pass 2: Fullscreen Woodcut Engraving Composite
-      this.compositeMat.uniforms.uDarkness.value = this.darkness;
-      this.compositeMat.uniforms.uDissolve.value = this.dissolve;
-      this.compositeMat.uniforms.uLoupeActive.value = this.loupeActive ? 1.0 : 0.0;
-      this.compositeMat.uniforms.uLoupePos.value.set(this.loupePos.x, this.loupePos.y);
-
-      this.renderer.setRenderTarget(null);
-      this.renderer.render(this.compositeScene, this.compositeCam);
     };
 
     tick();
@@ -478,12 +434,11 @@ export class WoodcutEngine {
   dispose(): void {
     cancelAnimationFrame(this.animFrame);
     this.resizeObserver.disconnect();
-    this.stationHandle?.dispose();
+    this.tableauHandle?.dispose();
     this.riverHandle?.dispose();
     this.skyDome.geometry.dispose();
     this.skyMat.dispose();
     this.bundle.dispose();
-    this.loadedTextures.forEach((t) => t.dispose());
     this.colorTarget.dispose();
     this.normalTarget.dispose();
     this.renderer.dispose();

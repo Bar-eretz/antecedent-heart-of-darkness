@@ -27,8 +27,8 @@ jobs:
           cache: 'npm'
       - name: Install dependencies
         run: npm ci
-      - name: Verify verbatim source text
-        run: npm run verify:verbatim
+      - name: Verify verbatim source text & beat script
+        run: npm run verify:verbatim && npm run verify:beats
       - name: Build production bundle
         run: npm run build
       - name: Upload artifact

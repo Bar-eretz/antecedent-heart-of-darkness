@@ -1,10 +1,13 @@
 Add-Type -AssemblyName System.Drawing
 
 $artifactDir = "C:\Users\chalo\.gemini\antigravity\brain\bea38168-f73f-4199-8da2-88bc44ef9e40"
-$outDir = "D:\antecedent-works\heart-of-darkness\app\public\assets\portraits"
-New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+$portraitsDir = "D:\antecedent-works\heart-of-darkness\app\public\assets\portraits"
+$scenesDir = "D:\antecedent-works\heart-of-darkness\app\public\assets\scenes"
+New-Item -ItemType Directory -Force -Path $portraitsDir | Out-Null
+New-Item -ItemType Directory -Force -Path $scenesDir | Out-Null
 
-$mapping = @{
+# 1. Process transparent 2D character portraits (4-border BFS flood-fill preserving interior ivory faces/collars)
+$portraitMapping = @{
   "marlow_calm_"            = "marlow-calm.png"
   "marlow_haunted_"         = "marlow-haunted.png"
   "knitting_women_knitting_" = "knitting-women-knitting.png"
@@ -17,17 +20,20 @@ $mapping = @{
   "manager_calculating_"    = "manager-calculating.png"
   "brickmaker_flattering_"  = "brickmaker-flattering.png"
   "brickmaker_probing_"     = "brickmaker-probing.png"
+  "aunt_tea_"               = "aunt-tea.png"
+  "swede_captain_"          = "swede-captain.png"
 }
 
-foreach ($prefix in $mapping.Keys) {
+foreach ($prefix in $portraitMapping.Keys) {
+  $outPath = Join-Path $portraitsDir $portraitMapping[$prefix]
   $srcFile = Get-ChildItem -Path $artifactDir -Filter "$prefix*.jpg" | Select-Object -First 1
-  if (-not $srcFile) {
-    Write-Warning "Missing file for prefix $prefix"
+  if (-not $srcFile) { continue }
+  # Skip re-processing existing portraits if already present and newer
+  if ((Test-Path $outPath) -and ((Get-Item $outPath).LastWriteTime -gt $srcFile.LastWriteTime)) {
     continue
   }
 
   $srcBmp = [System.Drawing.Bitmap]::FromFile($srcFile.FullName)
-  # Resize cleanly to max height 960 for crisp fast web loading
   $targetH = 960
   $targetW = [int]([Math]::Round($srcBmp.Width * ($targetH / [double]$srcBmp.Height)))
   $bmp = New-Object System.Drawing.Bitmap($targetW, $targetH, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
@@ -47,57 +53,32 @@ foreach ($prefix in $mapping.Keys) {
   $visited = New-Object bool[] $total
   $queue = New-Object System.Collections.Generic.Queue[int]
 
-  # Seed flood fill from all 4 outer borders
   for ($x = 0; $x -lt $targetW; $x++) {
-    $queue.Enqueue($x)
-    $visited[$x] = $true
+    $queue.Enqueue($x); $visited[$x] = $true
     $bot = ($targetH - 1) * $targetW + $x
-    $queue.Enqueue($bot)
-    $visited[$bot] = $true
+    $queue.Enqueue($bot); $visited[$bot] = $true
   }
   for ($y = 1; $y -lt ($targetH - 1); $y++) {
     $left = $y * $targetW
-    $queue.Enqueue($left)
-    $visited[$left] = $true
+    $queue.Enqueue($left); $visited[$left] = $true
     $right = $y * $targetW + ($targetW - 1)
-    $queue.Enqueue($right)
-    $visited[$right] = $true
+    $queue.Enqueue($right); $visited[$right] = $true
   }
 
   while ($queue.Count -gt 0) {
     $idx = $queue.Dequeue()
     $off = $idx * 4
-    $b = $pixels[$off]
-    $gVal = $pixels[$off + 1]
-    $r = $pixels[$off + 2]
-    $lum = ($r * 0.299) + ($gVal * 0.587) + ($b * 0.114)
+    $lum = ($pixels[$off + 2] * 0.299) + ($pixels[$off + 1] * 0.587) + ($pixels[$off] * 0.114)
     if ($lum -lt 236) { continue }
-
-    # Transparent exterior paper
     $pixels[$off + 3] = 0
-
     $px = $idx % $targetW
     $py = [int][Math]::Floor($idx / $targetW)
-
-    if ($px -gt 0) {
-      $n = $idx - 1
-      if (-not $visited[$n]) { $visited[$n] = $true; $queue.Enqueue($n) }
-    }
-    if ($px -lt ($targetW - 1)) {
-      $n = $idx + 1
-      if (-not $visited[$n]) { $visited[$n] = $true; $queue.Enqueue($n) }
-    }
-    if ($py -gt 0) {
-      $n = $idx - $targetW
-      if (-not $visited[$n]) { $visited[$n] = $true; $queue.Enqueue($n) }
-    }
-    if ($py -lt ($targetH - 1)) {
-      $n = $idx + $targetW
-      if (-not $visited[$n]) { $visited[$n] = $true; $queue.Enqueue($n) }
-    }
+    if ($px -gt 0) { $n = $idx - 1; if (-not $visited[$n]) { $visited[$n] = $true; $queue.Enqueue($n) } }
+    if ($px -lt ($targetW - 1)) { $n = $idx + 1; if (-not $visited[$n]) { $visited[$n] = $true; $queue.Enqueue($n) } }
+    if ($py -gt 0) { $n = $idx - $targetW; if (-not $visited[$n]) { $visited[$n] = $true; $queue.Enqueue($n) } }
+    if ($py -lt ($targetH - 1)) { $n = $idx + $targetW; if (-not $visited[$n]) { $visited[$n] = $true; $queue.Enqueue($n) } }
   }
 
-  # Feather bottom 8% vignette smoothly into transparency + neutralize RGB to crisp monochrome ink/vellum
   $featherStart = [int]($targetH * 0.88)
   for ($y = 0; $y -lt $targetH; $y++) {
     $vFade = 1.0
@@ -109,7 +90,6 @@ foreach ($prefix in $mapping.Keys) {
       $alpha = $pixels[$off + 3]
       if ($alpha -eq 0) { continue }
       $lum = ($pixels[$off + 2] * 0.299) + ($pixels[$off + 1] * 0.587) + ($pixels[$off] * 0.114)
-      # Map white paper to warm parchment ivory (#F3EAD8) and black ink to walnut-lampblack (#1B1511)
       $t = [Math]::Min(1.0, [Math]::Max(0.0, $lum / 255.0))
       $pixels[$off + 2] = [byte](27 + $t * (243 - 27))
       $pixels[$off + 1] = [byte](21 + $t * (234 - 21))
@@ -120,95 +100,63 @@ foreach ($prefix in $mapping.Keys) {
 
   [System.Runtime.InteropServices.Marshal]::Copy($pixels, 0, $data.Scan0, $byteCount)
   $bmp.UnlockBits($data)
-
-  $outPath = Join-Path $outDir $mapping[$prefix]
   $bmp.Save($outPath, [System.Drawing.Imaging.ImageFormat]::Png)
   $bmp.Dispose()
-  Write-Output "Processed $($mapping[$prefix]) -> $((Get-Item $outPath).Length) bytes"
+  Write-Output "Processed portrait $($portraitMapping[$prefix])"
 }
 
-# Generate Kurtz's Torchbearer Woodcut Oil-Sketch Plate (1890s Frans Masereel woodcut style)
-$kw = 600
-$kh = 800
-$kbmp = New-Object System.Drawing.Bitmap($kw, $kh, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-$kg = [System.Drawing.Graphics]::FromImage($kbmp)
-$kg.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-$kg.Clear([System.Drawing.Color]::FromArgb(255, 20, 17, 15))
-
-# Woodcut cross-hatched nocturnal sky background
-$hatchPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(90, 62, 52, 42), 1.5)
-for ($i = -$kh; $i -lt ($kw + $kh); $i += 8) {
-  $kg.DrawLine($hatchPen, $i, 0, $i - $kh * 0.6, $kh)
+# 2. Upgraded Kurtz Torchbearer woodcut plate
+$torchSrc = Get-ChildItem -Path $artifactDir -Filter "kurtz_torchbearer_plate_*.jpg" | Select-Object -First 1
+if ($torchSrc) {
+  $srcBmp = [System.Drawing.Bitmap]::FromFile($torchSrc.FullName)
+  $bmp = New-Object System.Drawing.Bitmap(720, 960)
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $g.DrawImage($srcBmp, 0, 0, 720, 960)
+  $g.Dispose(); $srcBmp.Dispose()
+  $torchOut = Join-Path $portraitsDir "kurtz-torchbearer-raw.jpg"
+  $bmp.Save($torchOut, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+  $bmp.Dispose()
+  Write-Output "Updated kurtz-torchbearer-raw.jpg"
 }
-$hatchPen.Dispose()
 
-# Radiant torchlight gouge rays
-$torchX = 395; $torchY = 175
-$rayPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(210, 232, 198, 134), 2.2)
-for ($a = 0; $a -lt 28; $a++) {
-  $ang = ($a / 28.0) * [Math]::PI * 2.0
-  $r1 = 22
-  $r2 = 75 + (($a % 3) * 45)
-  $kg.DrawLine($rayPen, [float]($torchX + [Math]::Cos($ang) * $r1), [float]($torchY + [Math]::Sin($ang) * $r1), [float]($torchX + [Math]::Cos($ang) * $r2), [float]($torchY + [Math]::Sin($ang) * $r2))
-}
-$rayPen.Dispose()
-
-# Flame (amber-ivory woodcut gouge)
-$flameBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 240, 168, 72))
-$flamePts = [System.Drawing.PointF[]]@(
-  (New-Object System.Drawing.PointF([float]$torchX, [float]($torchY - 62))),
-  (New-Object System.Drawing.PointF([float]($torchX + 24), [float]($torchY - 12))),
-  (New-Object System.Drawing.PointF([float]($torchX + 10), [float]($torchY + 12))),
-  (New-Object System.Drawing.PointF([float]($torchX - 14), [float]($torchY + 10))),
-  (New-Object System.Drawing.PointF([float]($torchX - 20), [float]($torchY - 18)))
+# 3. Process 16:9 Environmental Woodcut Scene Plates (1280x720)
+$scenePrefixes = @(
+  "scene_01_nellie_thames",
+  "scene_02_roman_britain",
+  "scene_04_fresleven_grass",
+  "scene_05_brussels_anteroom",
+  "scene_06_company_office",
+  "scene_07_doctors_study",
+  "scene_08_aunts_parlour",
+  "scene_11_matadi_boiler",
+  "scene_12_chain_gang",
+  "scene_13_grove_of_death",
+  "scene_14_accountant_hut",
+  "scene_15_caravan_trail",
+  "scene_17_manager_hut",
+  "scene_19_brickmaker_cabin",
+  "scene_20_upriver_moonlight"
 )
-$kg.FillPolygon($flameBrush, $flamePts)
-$flameBrush.Dispose()
 
-# Draped blindfolded figure silhouette + lit torch arm
-$ivoryBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 236, 224, 198))
-$inkBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 18, 15, 13))
-
-# Draped robe lit along right torch-facing edge
-$robePts = [System.Drawing.PointF[]]@(
-  (New-Object System.Drawing.PointF(248, 250)),
-  (New-Object System.Drawing.PointF(292, 245)),
-  (New-Object System.Drawing.PointF(345, 760)),
-  (New-Object System.Drawing.PointF(175, 760))
-)
-$kg.FillPolygon($ivoryBrush, $robePts)
-# Shadowed left side of drapery folds
-$robeShadow = [System.Drawing.PointF[]]@(
-  (New-Object System.Drawing.PointF(248, 250)),
-  (New-Object System.Drawing.PointF(272, 250)),
-  (New-Object System.Drawing.PointF(285, 760)),
-  (New-Object System.Drawing.PointF(175, 760))
-)
-$kg.FillPolygon($inkBrush, $robeShadow)
-
-# Head & blindfold band
-$kg.FillEllipse($ivoryBrush, 240, 182, 54, 66)
-$kg.FillRectangle($inkBrush, 239, 198, 56, 15) # Blindfold
-
-# Outstretched arm + torch staff
-$armPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255, 236, 224, 198), 14)
-$kg.DrawLine($armPen, 286, 272, 392, 220)
-$armPen.Dispose()
-$staffPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255, 210, 188, 146), 8)
-$kg.DrawLine($staffPen, 388, 265, $torchX, $torchY + 6)
-$staffPen.Dispose()
-
-# Gouged woodcut drapery lines
-$cutPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255, 20, 17, 15), 3)
-for ($f = 0; $f -lt 5; $f++) {
-  $kg.DrawLine($cutPen, 278 + $f * 10, 290, 290 + $f * 11, 750)
+foreach ($sp in $scenePrefixes) {
+  $src = Get-ChildItem -Path $artifactDir -Filter "$sp*.jpg" | Select-Object -First 1
+  if (-not $src) {
+    Write-Warning "Missing scene plate $sp"
+    continue
+  }
+  $srcBmp = [System.Drawing.Bitmap]::FromFile($src.FullName)
+  $bmp = New-Object System.Drawing.Bitmap(1280, 720)
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $g.DrawImage($srcBmp, 0, 0, 1280, 720)
+  $g.Dispose(); $srcBmp.Dispose()
+  $outPath = Join-Path $scenesDir "$sp.jpg"
+  $bmp.Save($outPath, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+  $bmp.Dispose()
+  Write-Output "Saved scene plate $sp.jpg"
 }
-$cutPen.Dispose()
-$ivoryBrush.Dispose()
-$inkBrush.Dispose()
-$kg.Dispose()
 
-$torchOut = Join-Path $outDir "kurtz-torchbearer-raw.jpg"
-$kbmp.Save($torchOut, [System.Drawing.Imaging.ImageFormat]::Jpeg)
-$kbmp.Dispose()
-Write-Output "Generated kurtz-torchbearer-raw.jpg -> $((Get-Item $torchOut).Length) bytes"
+# Copy Wikimedia 1887 Congo chart as scene_03_map_snake.jpg
+Copy-Item "D:\antecedent-works\heart-of-darkness\app\public\assets\archival\congo-map-1887.jpg" (Join-Path $scenesDir "scene_03_map_snake.jpg") -Force
+Write-Output "Copied Wikimedia 1887 Congo map to scene_03_map_snake.jpg"

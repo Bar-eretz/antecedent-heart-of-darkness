@@ -13,6 +13,7 @@
     "preview": "npm --workspace=app run preview",
     "ingest:text": "node scripts/ingest-text.mjs",
     "verify:verbatim": "node scripts/verify-verbatim.mjs",
+    "verify:beats": "node scripts/verify-beats.mjs",
     "process:woodcuts": "node scripts/process-woodcuts.mjs"
   },
   "devDependencies": {

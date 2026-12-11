@@ -108,9 +108,9 @@ export function BookNavBar(props: BookNavBarProps) {
           type="button"
           class={`aw-btn ${props.reader.pureBookView ? 'is-on' : ''}`}
           onClick={props.onTogglePureBookView}
-          title="Pure Book View (B)"
+          title={props.bookViewLabel ?? 'Pure Book View (B)'}
         >
-          Book View
+          {props.bookViewLabel ?? 'Book View'}
         </button>
 
         <button

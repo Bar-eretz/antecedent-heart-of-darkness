@@ -1,48 +1,45 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   BookNavBar,
-  ChapterSkipDrawer,
   MarginaliaDrawer,
   SaveManager,
   UnlockGate,
   UnlockGateModal,
-  VerbatimEngine,
   type AudioSettings,
-  type ContradictionThread,
-  type MarginaliaNote,
   type ReaderSettings,
   type SaveState,
-  type VantageAnchor,
+  type SceneDef,
 } from '@antecedent/core';
 import {
   CONTRADICTION_THREADS,
+  LOCKED_ROADMAP,
   MARGINALIA_NOTES,
+  PART_1_BEATS,
   PART_1_PASSAGES,
-  SCENES,
-} from './content/part1-scenes';
+} from './content/part1-beats';
 import { WoodcutEngine, type RiverTelemetry } from './woodcut3d/WoodcutEngine';
-import { HodSoundscape, type AudioRegion } from './audio/hod-soundscape';
+import { HodSoundscape } from './audio/hod-soundscape';
 import { CharacterStage } from './components/CharacterStage';
-import { FolioProsePanel } from './components/FolioProsePanel';
-import { RiverHUD } from './components/RiverHUD';
+import { BookplateCaption } from './components/BookplateCaption';
+import { BeatSkipDrawer } from './components/BeatSkipDrawer';
+import { UnabridgedDrawer } from './components/UnabridgedDrawer';
 
-const saveManager = new SaveManager('antecedent_hod_v1');
+const saveManager = new SaveManager('antecedent_hod_v2');
 
 export function App() {
-  const initialSave = useMemo(() => saveManager.load('I.1', 'p1_0001'), []);
-  const engine = useMemo(() => new VerbatimEngine(PART_1_PASSAGES, SCENES), []);
+  const initialSave = useMemo(() => saveManager.load('B01', 'b01_1'), []);
   const unlockGate = useMemo(() => new UnlockGate(initialSave.unlockedFull), []);
   const soundscape = useMemo(() => new HodSoundscape(initialSave.audio), []);
 
   const [showCover, setShowCover] = useState(true);
   const [saveState, setSaveState] = useState<SaveState>(initialSave);
-  const [chapterOpen, setChapterOpen] = useState(false);
+  const [beatSkipOpen, setBeatSkipOpen] = useState(false);
   const [marginaliaOpen, setMarginaliaOpen] = useState(false);
+  const [unabridgedOpen, setUnabridgedOpen] = useState(false);
   const [unlockModalOpen, setUnlockModalOpen] = useState(false);
 
-  const [anchors, setAnchors] = useState<VantageAnchor[]>([]);
-  const [activeAnchorIdx, setActiveAnchorIdx] = useState(0);
   const [loupeActive, setLoupeActive] = useState(false);
+  const [spyglass, setSpyglass] = useState(false);
   const [leadLineReport, setLeadLineReport] = useState<string | null>(null);
   const [riverTelemetry, setRiverTelemetry] = useState<RiverTelemetry>({
     rudder: 0,
@@ -55,70 +52,70 @@ export function App() {
 
   const webglHostRef = useRef<HTMLDivElement>(null);
   const woodcutRef = useRef<WoodcutEngine | null>(null);
-  const lastSyncFrom3D = useRef(0);
   const autoPilotRef = useRef(saveState.reader.autoPilotEnabled);
-  const sceneIdRef = useRef(saveState.currentSceneId);
-  const passageIdRef = useRef(saveState.currentPassageId);
   autoPilotRef.current = saveState.reader.autoPilotEnabled;
-  sceneIdRef.current = saveState.currentSceneId;
-  passageIdRef.current = saveState.currentPassageId;
 
-  const currentScene = useMemo(
-    () => engine.getScene(saveState.currentSceneId) ?? SCENES[0],
-    [engine, saveState.currentSceneId]
+  // Map 20 beats into SceneDef shape for BookNavBar compatibility
+  const navScenes: SceneDef[] = useMemo(
+    () =>
+      PART_1_BEATS.map((b) => ({
+        id: b.id,
+        part: 1,
+        order: b.order,
+        title: b.title,
+        subtitle: b.subtitle,
+        mode: b.mode === 'river' ? 'river' : 'folio',
+        startPassageId: b.cards[0].id,
+        endPassageId: b.cards[b.cards.length - 1].id,
+        darknessStart: b.darkness,
+        darknessEnd: b.darkness,
+        audioRegion: b.audioRegion,
+      })),
+    []
   );
 
-  const scenePassages = useMemo(
-    () => engine.getPassagesForScene(currentScene.id),
-    [engine, currentScene.id]
+  const currentBeat = useMemo(
+    () => PART_1_BEATS.find((b) => b.id === saveState.currentSceneId) ?? PART_1_BEATS[0],
+    [saveState.currentSceneId]
   );
 
-  const sceneProgress = useMemo(
-    () => engine.getSceneProgressForPassage(currentScene.id, saveState.currentPassageId),
-    [engine, currentScene.id, saveState.currentPassageId]
+  const currentCardIdx = useMemo(() => {
+    const idx = currentBeat.cards.findIndex((c) => c.id === saveState.currentPassageId);
+    return idx >= 0 ? idx : 0;
+  }, [currentBeat, saveState.currentPassageId]);
+
+  const currentCard = currentBeat.cards[currentCardIdx] ?? currentBeat.cards[0];
+
+  const currentNavScene = useMemo(
+    () => navScenes.find((s) => s.id === currentBeat.id) ?? navScenes[0],
+    [navScenes, currentBeat.id]
   );
 
-  const currentDarkness =
-    currentScene.darknessStart +
-    (currentScene.darknessEnd - currentScene.darknessStart) * sceneProgress;
+  const totalProgress = useMemo(() => {
+    const totalCards = PART_1_BEATS.reduce((s, b) => s + b.cards.length, 0);
+    let passed = 0;
+    for (const b of PART_1_BEATS) {
+      if (b.id === currentBeat.id) {
+        passed += currentCardIdx;
+        break;
+      }
+      passed += b.cards.length;
+    }
+    return totalCards > 1 ? passed / (totalCards - 1) : 0;
+  }, [currentBeat.id, currentCardIdx]);
 
-  const activeCharacterCue = useMemo(() => {
-    const cues = currentScene.characterCues ?? [];
-    const pIdx = engine.getPassageIndex(saveState.currentPassageId);
-    return (
-      cues.find((c) => {
-        const a = engine.getPassageIndex(c.startPassageId);
-        const b = engine.getPassageIndex(c.endPassageId);
-        return pIdx >= a && pIdx <= b;
-      }) ?? null
-    );
-  }, [currentScene, engine, saveState.currentPassageId]);
-
-  // Persist save state
   useEffect(() => {
     saveManager.saveDebounced(saveState);
   }, [saveState]);
 
-  // Initialize unified Three.js Living Woodcut Engine
+  // Boot Unified 3D Woodcut Engine
   useEffect(() => {
     const host = webglHostRef.current;
     if (!host) return;
 
     const wc = new WoodcutEngine(host, {
-      onRiverProgress: (t, telemetry) => {
+      onRiverProgress: (_t, telemetry) => {
         setRiverTelemetry(telemetry);
-        const now = performance.now();
-        if (now - lastSyncFrom3D.current > 450 && !autoPilotRef.current) {
-          lastSyncFrom3D.current = now;
-          const p = engine.getPassageAtSceneProgress(sceneIdRef.current, t);
-          if (p && p.id !== passageIdRef.current) {
-            setSaveState((prev) => ({
-              ...prev,
-              riverLegT: t,
-              currentPassageId: p.id,
-            }));
-          }
-        }
       },
       onLandmarkDiscovered: (lm) => {
         setSaveState((prev) =>
@@ -132,72 +129,58 @@ export function App() {
       },
     });
     woodcutRef.current = wc;
-    setAnchors(wc.getAnchors());
-
     return () => {
       wc.dispose();
       woodcutRef.current = null;
     };
   }, []);
 
-  // Sync scene & mode transitions to WoodcutEngine + Audio
+  // Sync Beat Transitions
   useEffect(() => {
     const wc = woodcutRef.current;
     if (!wc) return;
-    wc.loadScene(currentScene.id, currentScene.mode);
-    setAnchors(wc.getAnchors());
-    setActiveAnchorIdx(0);
+    wc.loadBeat(currentBeat);
     setLoupeActive(false);
+    setSpyglass(false);
     wc.setLoupe(false);
+    wc.setSpyglass(false);
     setLeadLineReport(null);
-    soundscape.setSceneProfile(currentScene.audioRegion as AudioRegion, currentDarkness);
+    soundscape.setSceneProfile(currentBeat.audioRegion, currentBeat.darkness);
     requestAnimationFrame(() => wc.resize());
-  }, [currentScene.id]);
+  }, [currentBeat.id]);
 
-  // Sync passage progress -> 3D vantage anchors, river spline, darkness, and marginalia
+  // Sync Card Progress -> 3D Camera Offset, River Spline T, Marginalia
   useEffect(() => {
     const wc = woodcutRef.current;
     if (!wc) return;
-    wc.setDarkness(currentDarkness);
-    soundscape.setSceneProfile(
-      currentScene.audioRegion as AudioRegion,
-      currentDarkness,
-      riverTelemetry.throttle
-    );
-
-    if (currentScene.mode === 'folio') {
-      const idx = wc.setAnchorByPassage(saveState.currentPassageId);
-      setActiveAnchorIdx(idx);
-    } else if (saveState.reader.autoPilotEnabled) {
-      wc.setRiverT(0.04 + sceneProgress * 0.88);
+    wc.setDarkness(currentBeat.darkness);
+    wc.setCardOffset(currentCard.cameraOffset ?? [0, 0, 0]);
+    if (currentBeat.mode === 'river' && saveState.reader.autoPilotEnabled) {
+      const denom = Math.max(1, currentBeat.cards.length - 1);
+      wc.setRiverT(0.12 + (currentCardIdx / denom) * 0.78);
     }
-
-    // Auto-discover marginalia attached to current passage
-    const matchedNote = MARGINALIA_NOTES.find((m) => m.passageId === saveState.currentPassageId);
-    if (matchedNote && !saveState.discoveredMarginalia.includes(matchedNote.id)) {
+    if (currentCard.marginaliaId && !saveState.discoveredMarginalia.includes(currentCard.marginaliaId)) {
       setSaveState((prev) => ({
         ...prev,
-        discoveredMarginalia: [...prev.discoveredMarginalia, matchedNote.id],
+        discoveredMarginalia: [...prev.discoveredMarginalia, currentCard.marginaliaId!],
       }));
     }
-  }, [saveState.currentPassageId, currentScene.id, saveState.reader.autoPilotEnabled]);
+  }, [currentBeat.id, currentCard.id, saveState.reader.autoPilotEnabled]);
 
   useEffect(() => {
     woodcutRef.current?.setAutoPilot(saveState.reader.autoPilotEnabled);
   }, [saveState.reader.autoPilotEnabled]);
 
-  // Auto-Read loop ("like a book — no one tells you how to read a book")
+  // Auto-Read pace loop
   useEffect(() => {
     if (showCover || !saveState.reader.autoReadEnabled) return;
-    const currentPara = engine.getPassage(saveState.currentPassageId);
-    const words = Math.max(18, currentPara?.wordCount ?? 45);
+    const words = Math.max(16, currentCard.text.split(/\s+/).length);
     const ms = Math.round((words / saveState.reader.autoReadWpm) * 60_000);
-
     const timer = window.setTimeout(() => {
-      advanceParagraph(1);
+      stepCard(1);
     }, ms);
     return () => window.clearTimeout(timer);
-  }, [showCover, saveState.reader.autoReadEnabled, saveState.reader.autoReadWpm, saveState.currentPassageId]);
+  }, [showCover, saveState.reader.autoReadEnabled, saveState.reader.autoReadWpm, currentCard.id]);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -207,21 +190,28 @@ export function App() {
       const k = e.key.toLowerCase();
       if (k === 'm') {
         updateAudio({ muted: !saveState.audio.muted });
-      } else if (k === 'b') {
-        updateReader({ pureBookView: !saveState.reader.pureBookView });
       } else if (k === 'a') {
         updateReader({ autoReadEnabled: !saveState.reader.autoReadEnabled });
       } else if (k === 'p') {
         updateReader({ autoPilotEnabled: !saveState.reader.autoPilotEnabled });
-      } else if (k === 'e' && currentScene.mode === 'river') {
+      } else if (k === 'b') {
+        setUnabridgedOpen((v) => !v);
+      } else if (k === ' ' || e.key === 'ArrowRight') {
+        if (currentBeat.mode === 'tableau' || e.key === ' ') {
+          e.preventDefault();
+          stepCard(1);
+        }
+      } else if (e.key === 'ArrowLeft' && currentBeat.mode === 'tableau') {
+        stepCard(-1);
+      } else if (k === 'e' && currentBeat.mode === 'river') {
         handleSoundLeadLine();
-      } else if (k === 'f' && currentScene.mode === 'river') {
+      } else if (k === 'f' && currentBeat.mode === 'river') {
         soundscape.playSteamWhistle();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [showCover, saveState.audio.muted, saveState.reader, currentScene.mode]);
+  }, [showCover, saveState, currentBeat, currentCardIdx]);
 
   const beginReading = async (resume = false) => {
     await soundscape.unlock();
@@ -229,8 +219,8 @@ export function App() {
     if (!resume) {
       setSaveState((prev) => ({
         ...prev,
-        currentSceneId: 'I.1',
-        currentPassageId: 'p1_0001',
+        currentSceneId: 'B01',
+        currentPassageId: PART_1_BEATS[0].cards[0].id,
       }));
     }
     setShowCover(false);
@@ -248,70 +238,51 @@ export function App() {
     });
   };
 
-  const selectScene = (sceneId: string) => {
-    const target = engine.getScene(sceneId);
+  const selectBeat = (beatId: string) => {
+    const target = PART_1_BEATS.find((b) => b.id === beatId);
     if (!target) return;
-    if (target.locked && !saveState.unlockedFull) {
-      setUnlockModalOpen(true);
-      return;
-    }
-    if (target.locked && saveState.unlockedFull) {
-      // Gate 4 preview: inform cleanly if user opens Gate 5 scene
-      setUnlockModalOpen(true);
-      return;
-    }
     soundscape.playPaperTurn();
     setSaveState((prev) => ({
       ...prev,
       currentSceneId: target.id,
-      currentPassageId: target.startPassageId,
+      currentPassageId: target.cards[0].id,
       riverLegT: 0,
     }));
   };
 
-  const advanceScene = () => {
-    const idx = SCENES.findIndex((s) => s.id === currentScene.id);
-    const next = SCENES[idx + 1];
-    if (!next || next.locked) {
-      setUnlockModalOpen(true);
+  const stepCard = (delta: number) => {
+    const nextIdx = currentCardIdx + delta;
+    if (nextIdx >= 0 && nextIdx < currentBeat.cards.length) {
+      soundscape.playPaperTurn();
+      setSaveState((prev) => ({
+        ...prev,
+        currentPassageId: currentBeat.cards[nextIdx].id,
+      }));
       return;
     }
-    selectScene(next.id);
-  };
 
-  const advanceParagraph = (delta: number) => {
-    const currIdx = scenePassages.findIndex((p) => p.id === saveState.currentPassageId);
-    if (currIdx === -1) return;
-    const nextIdx = currIdx + delta;
-    if (nextIdx >= 0 && nextIdx < scenePassages.length) {
-      setSaveState((prev) => ({ ...prev, currentPassageId: scenePassages[nextIdx].id }));
-    } else if (delta > 0) {
-      advanceScene();
+    const beatIdx = PART_1_BEATS.findIndex((b) => b.id === currentBeat.id);
+    if (delta > 0) {
+      const nextBeat = PART_1_BEATS[beatIdx + 1];
+      if (!nextBeat) {
+        setUnlockModalOpen(true);
+        return;
+      }
+      selectBeat(nextBeat.id);
+    } else if (delta < 0 && beatIdx > 0) {
+      const prevBeat = PART_1_BEATS[beatIdx - 1];
+      soundscape.playPaperTurn();
+      setSaveState((prev) => ({
+        ...prev,
+        currentSceneId: prevBeat.id,
+        currentPassageId: prevBeat.cards[prevBeat.cards.length - 1].id,
+      }));
     }
-  };
-
-  const handleDiscoverThread = (thread: ContradictionThread) => {
-    soundscape.playPaperTurn();
-    setSaveState((prev) =>
-      prev.discoveredThreads.includes(thread.id)
-        ? prev
-        : { ...prev, discoveredThreads: [...prev.discoveredThreads, thread.id] }
-    );
-  };
-
-  const handleOpenMarginaliaNote = (note: MarginaliaNote) => {
-    soundscape.playPaperTurn();
-    setSaveState((prev) =>
-      prev.discoveredMarginalia.includes(note.id)
-        ? prev
-        : { ...prev, discoveredMarginalia: [...prev.discoveredMarginalia, note.id] }
-    );
   };
 
   const handleSoundLeadLine = () => {
     soundscape.playLeadLineSplash();
-    const report = woodcutRef.current?.triggerLeadLine() ?? '2.4 fm';
-    setLeadLineReport(report);
+    setLeadLineReport(woodcutRef.current?.triggerLeadLine() ?? '2.4 fm');
   };
 
   const handlePullCapstan = () => {
@@ -319,11 +290,13 @@ export function App() {
     woodcutRef.current?.pullCapstan();
   };
 
-  const hasNextUnlockedScene = useMemo(() => {
-    const idx = SCENES.findIndex((s) => s.id === currentScene.id);
-    const next = SCENES[idx + 1];
-    return Boolean(next && !next.locked);
-  }, [currentScene.id]);
+  const isFirstEver = currentBeat.id === 'B01' && currentCardIdx === 0;
+  const isFinalEver =
+    currentBeat.id === PART_1_BEATS[PART_1_BEATS.length - 1].id &&
+    currentCardIdx === currentBeat.cards.length - 1;
+
+  const activeMarginalia = MARGINALIA_NOTES.find((m) => m.id === currentCard.marginaliaId);
+  const activeContradiction = CONTRADICTION_THREADS.find((t) => t.id === currentCard.contradictionId);
 
   const landmarkArchive = [
     {
@@ -357,31 +330,30 @@ export function App() {
             <h1>HEART OF DARKNESS</h1>
             <p class="aw-cover-author">by Joseph Conrad (1899)</p>
             <img
-              src="./assets/archival/stanley-upper-congo-1885.jpg"
-              alt="1885 Wood Engraving of Upper Congo River Steamer"
+              src="./assets/scenes/scene_01_nellie_thames.jpg"
+              alt="The Nellie anchored on the Thames at dusk"
               class="aw-cover-plate"
             />
             <p class="aw-cover-desc">
-              Every word of Conrad’s novella intact, moving seamlessly between living 3D woodcut
-              stations and the darkening river passage upriver. Skip, auto-read, or steer at your
-              own pace.
+              Twenty living woodcut scenes and 3D river voyages carry Conrad’s story while
+              preserving every spoken word verbatim—paired with an unabridged chapter archive.
             </p>
             <div class="aw-cover-actions">
-              {initialSave.currentPassageId !== 'p1_0001' && (
+              {initialSave.currentSceneId !== 'B01' && (
                 <button type="button" class="aw-primary-btn" onClick={() => beginReading(true)}>
-                  Resume Reading ({initialSave.currentSceneId}) →
+                  Resume ({initialSave.currentSceneId}) →
                 </button>
               )}
               <button
                 type="button"
-                class={initialSave.currentPassageId !== 'p1_0001' ? 'aw-secondary-btn' : 'aw-primary-btn'}
+                class={initialSave.currentSceneId !== 'B01' ? 'aw-secondary-btn' : 'aw-primary-btn'}
                 onClick={() => beginReading(false)}
               >
-                Open Part I Folio →
+                Begin Part I →
               </button>
             </div>
             <div class="aw-cover-meta">
-              PART I FREE EDITION (~14,250 VERBATIM WORDS) · 1885–1890 ARCHIVAL ENGRAVINGS &amp; CARTOGRAPHY
+              PART I FREE EDITION · 20 LIVING WOODCUT BEATS · VERBATIM SPEECH + UNABRIDGED ARCHIVE
             </div>
           </div>
         </div>
@@ -390,14 +362,15 @@ export function App() {
       <BookNavBar
         title="Heart of Darkness"
         imprint="ANTECEDENT WORKS"
-        scenes={SCENES}
-        currentScene={currentScene}
-        totalProgress={engine.getTotalProgress(saveState.currentPassageId)}
+        bookViewLabel="Unabridged"
+        scenes={navScenes}
+        currentScene={currentNavScene}
+        totalProgress={totalProgress}
         discoveredMarginaliaCount={saveState.discoveredMarginalia.length}
         reader={saveState.reader}
         audio={saveState.audio}
         unlockedFull={saveState.unlockedFull}
-        onOpenChapterSkip={() => setChapterOpen(true)}
+        onOpenChapterSkip={() => setBeatSkipOpen(true)}
         onOpenMarginalia={() => setMarginaliaOpen(true)}
         onToggleAutoRead={() =>
           updateReader({ autoReadEnabled: !saveState.reader.autoReadEnabled })
@@ -406,14 +379,12 @@ export function App() {
         onToggleAutoPilot={() =>
           updateReader({ autoPilotEnabled: !saveState.reader.autoPilotEnabled })
         }
-        onTogglePureBookView={() =>
-          updateReader({ pureBookView: !saveState.reader.pureBookView })
-        }
+        onTogglePureBookView={() => setUnabridgedOpen((v) => !v)}
         onUpdateReader={updateReader}
         onUpdateAudio={updateAudio}
         onExportSave={() => saveManager.exportJson(saveState, 'heart-of-darkness-bookmark.json')}
         onImportSave={async (file) => {
-          const loaded = await saveManager.importJsonFile(file, 'I.1', 'p1_0001');
+          const loaded = await saveManager.importJsonFile(file, 'B01', 'b01_1');
           setSaveState(loaded);
           soundscape.updateSettings(loaded.audio);
         }}
@@ -424,109 +395,180 @@ export function App() {
         onOpenUnlockModal={() => setUnlockModalOpen(true)}
       />
 
-      <main
-        class={`aw-shell ${currentScene.mode === 'river' && !saveState.reader.pureBookView ? 'is-river' : ''} ${
-          saveState.reader.pureBookView ? 'is-pure-book' : ''
-        }`}
-      >
-        <div class="aw-stage-pane">
-          <div class="aw-webgl-host" ref={webglHostRef} />
+      <main class="aw-full-stage">
+        <div class="aw-webgl-host" ref={webglHostRef} />
 
-          {currentScene.mode === 'folio' && (
-            <div class="aw-stage-overlay-top">
-              <div class="aw-anchor-pills">
-                {anchors.map((a, idx) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    class={`aw-anchor-pill ${idx === activeAnchorIdx ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setActiveAnchorIdx(idx);
-                      woodcutRef.current?.setVantageAnchor(idx, false);
-                      setSaveState((prev) => ({ ...prev, currentPassageId: a.triggerPassageId }));
-                    }}
-                  >
-                    {a.label}
-                  </button>
-                ))}
+        {/* Subtle Top-Left Beat Header + Loupe */}
+        <div class="aw-stage-overlay-top">
+          <div class="aw-beat-header">
+            <span class="aw-mono">{currentBeat.id}</span>
+            <span>{currentBeat.subtitle}</span>
+          </div>
+
+          <div class="aw-stage-tools">
+            {currentBeat.mode === 'tableau' && (
+              <button
+                type="button"
+                class={`aw-anchor-pill ${loupeActive ? 'is-active' : ''}`}
+                onClick={() => {
+                  const next = !loupeActive;
+                  setLoupeActive(next);
+                  woodcutRef.current?.setLoupe(next);
+                }}
+              >
+                {loupeActive ? 'Loupe Active' : 'Brass Loupe'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* River Landmark Toast */}
+        {currentBeat.mode === 'river' && riverTelemetry.hoveredLandmark && (
+          <div class="aw-landmark-pill" role="status">
+            <span class="aw-mono">SPYGLASS CONTACT</span>
+            <strong>{riverTelemetry.hoveredLandmark.title}</strong>
+            <p>{riverTelemetry.hoveredLandmark.note}</p>
+          </div>
+        )}
+
+        {/* 2D Woodcut Character Portrait Slide-In */}
+        <CharacterStage cue={currentCard.characterCue ?? null} darkness={currentBeat.darkness} />
+
+        {/* Bottom Dock: River Helm Strip (when on river) + Bookplate Caption Card */}
+        <div class="aw-bottom-dock">
+          {currentBeat.mode === 'river' && (
+            <div class={`aw-helm-panel ${saveState.reader.autoPilotEnabled ? 'is-autopilot' : ''}`}>
+              <div class="aw-helm-gauges">
+                <div class="aw-gauge">
+                  <span class="aw-mono">SOUNDING</span>
+                  <strong>{leadLineReport ?? riverTelemetry.fathoms}</strong>
+                </div>
+                <div class="aw-gauge">
+                  <span class="aw-mono">HELM</span>
+                  <strong>{saveState.reader.autoPilotEnabled ? 'AUTO-PILOT' : 'MANUAL (A/D)'}</strong>
+                </div>
               </div>
-              <div class="aw-stage-tools">
+              <div class="aw-helm-actions">
                 <button
                   type="button"
-                  class={`aw-anchor-pill ${loupeActive ? 'is-active' : ''}`}
+                  class={`aw-brass-btn ${spyglass ? 'is-active' : ''}`}
                   onClick={() => {
-                    const next = !loupeActive;
-                    setLoupeActive(next);
-                    woodcutRef.current?.setLoupe(next);
+                    const next = !spyglass;
+                    setSpyglass(next);
+                    woodcutRef.current?.setSpyglass(next);
                   }}
                 >
-                  {loupeActive ? 'Loupe Active' : 'Brass Loupe'}
+                  Spyglass
+                </button>
+                <button type="button" class="aw-brass-btn" onClick={handleSoundLeadLine}>
+                  Lead-Line
+                </button>
+                <button
+                  type="button"
+                  class="aw-brass-btn"
+                  onClick={() => soundscape.playSteamWhistle()}
+                >
+                  Whistle
+                </button>
+                {currentBeat.id === 'B16' && (
+                  <button type="button" class="aw-brass-btn" onClick={handlePullCapstan}>
+                    Capstan ({Math.round(riverTelemetry.capstanProgress * 100)}%)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  class={`aw-brass-btn ${saveState.reader.autoPilotEnabled ? 'is-active' : ''}`}
+                  onClick={() =>
+                    updateReader({ autoPilotEnabled: !saveState.reader.autoPilotEnabled })
+                  }
+                >
+                  {saveState.reader.autoPilotEnabled ? 'Take Helm' : 'Auto-Pilot'}
                 </button>
               </div>
+              {!saveState.reader.autoPilotEnabled && (
+                <div class="aw-manual-steer">
+                  <button
+                    type="button"
+                    class="aw-brass-btn"
+                    onClick={() => woodcutRef.current?.setRiverControls(-0.65)}
+                  >
+                    ◀ Port
+                  </button>
+                  <input
+                    type="range"
+                    min={0.15}
+                    max={1}
+                    step={0.05}
+                    value={riverTelemetry.throttle}
+                    onInput={(e) =>
+                      woodcutRef.current?.setRiverControls(
+                        riverTelemetry.rudder,
+                        Number((e.target as HTMLInputElement).value)
+                      )
+                    }
+                    aria-label="Boiler Throttle"
+                  />
+                  <button
+                    type="button"
+                    class="aw-brass-btn"
+                    onClick={() => woodcutRef.current?.setRiverControls(0.65)}
+                  >
+                    Starboard ▶
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
-          {currentScene.mode === 'folio' && anchors[activeAnchorIdx]?.loupeHint && (
-            <div class="aw-stage-hint">{anchors[activeAnchorIdx].loupeHint}</div>
-          )}
-
-          <CharacterStage cue={activeCharacterCue} darkness={currentDarkness} />
-
-          {currentScene.mode === 'river' && (
-            <RiverHUD
-              scene={currentScene}
-              passages={scenePassages}
-              currentPassageId={saveState.currentPassageId}
-              reader={saveState.reader}
-              telemetry={riverTelemetry}
-              leadLineReport={leadLineReport}
-              onSelectPassage={(id) =>
-                setSaveState((prev) => ({ ...prev, currentPassageId: id }))
-              }
-              onNextPassage={() => advanceParagraph(1)}
-              onPrevPassage={() => advanceParagraph(-1)}
-              onSoundLeadLine={handleSoundLeadLine}
-              onPullWhistle={() => soundscape.playSteamWhistle()}
-              onToggleSpyglass={(active) => woodcutRef.current?.setSpyglass(active)}
-              onToggleAutoPilot={() =>
-                updateReader({ autoPilotEnabled: !saveState.reader.autoPilotEnabled })
-              }
-              onSteer={(r) => woodcutRef.current?.setRiverControls(r)}
-              onThrottle={(v) => woodcutRef.current?.setRiverControls(riverTelemetry.rudder, v)}
-              onPullCapstan={handlePullCapstan}
-              onAdvanceScene={advanceScene}
-            />
-          )}
-        </div>
-
-        {(currentScene.mode === 'folio' || saveState.reader.pureBookView) && (
-          <FolioProsePanel
-            scene={currentScene}
-            passages={scenePassages}
-            currentPassageId={saveState.currentPassageId}
+          <BookplateCaption
+            beat={currentBeat}
+            card={currentCard}
+            cardIndex={currentCardIdx}
+            totalCards={currentBeat.cards.length}
+            totalBeats={PART_1_BEATS.length}
             reader={saveState.reader}
-            marginalia={MARGINALIA_NOTES}
-            threads={CONTRADICTION_THREADS}
-            discoveredThreadIds={saveState.discoveredThreads}
-            onSelectPassage={(id) => {
-              setSaveState((prev) => ({ ...prev, currentPassageId: id }));
-            }}
-            onDiscoverThread={handleDiscoverThread}
-            onOpenMarginaliaNote={handleOpenMarginaliaNote}
-            onAdvanceScene={advanceScene}
-            hasNextScene={hasNextUnlockedScene}
+            marginalia={activeMarginalia}
+            contradiction={activeContradiction}
+            canGoBack={!isFirstEver}
+            isFinalCard={isFinalEver}
+            onPrev={() => stepCard(-1)}
+            onNext={() => stepCard(1)}
+            onOpenUnabridged={() => setUnabridgedOpen(true)}
+            onRecordMarginalia={(id) =>
+              setSaveState((prev) =>
+                prev.discoveredMarginalia.includes(id)
+                  ? prev
+                  : { ...prev, discoveredMarginalia: [...prev.discoveredMarginalia, id] }
+              )
+            }
+            onRecordThread={(id) =>
+              setSaveState((prev) =>
+                prev.discoveredThreads.includes(id)
+                  ? prev
+                  : { ...prev, discoveredThreads: [...prev.discoveredThreads, id] }
+              )
+            }
           />
-        )}
+        </div>
       </main>
 
-      <ChapterSkipDrawer
-        open={chapterOpen}
-        scenes={SCENES}
-        currentSceneId={currentScene.id}
+      <BeatSkipDrawer
+        open={beatSkipOpen}
+        beats={PART_1_BEATS}
+        lockedRoadmap={LOCKED_ROADMAP}
+        currentBeatId={currentBeat.id}
         unlockedFull={saveState.unlockedFull}
-        onSelectScene={selectScene}
+        onSelectBeat={selectBeat}
         onRequestUnlock={() => setUnlockModalOpen(true)}
-        onClose={() => setChapterOpen(false)}
+        onClose={() => setBeatSkipOpen(false)}
+      />
+
+      <UnabridgedDrawer
+        open={unabridgedOpen}
+        passages={PART_1_PASSAGES}
+        highlightIds={currentBeat.unabridgedPassageIds}
+        beatTitle={`${currentBeat.id} · ${currentBeat.title}`}
+        onClose={() => setUnabridgedOpen(false)}
       />
 
       <MarginaliaDrawer

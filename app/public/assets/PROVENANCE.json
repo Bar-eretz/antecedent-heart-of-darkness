@@ -5,11 +5,12 @@
   "textSource": {
     "url": "https://www.gutenberg.org/cache/epub/219/pg219.txt",
     "status": "Public Domain (1899 Blackwood's / 1902 Book Edition); Gutenberg headers/trademarks stripped",
-    "verifiedBy": "scripts/verify-verbatim.mjs"
+    "verifiedBy": ["scripts/verify-verbatim.mjs", "scripts/verify-beats.mjs"]
   },
   "archivalAssets": [
     {
       "file": "archival/congo-map-1887.jpg",
+      "alsoMountedAs": "scenes/scene_03_map_snake.jpg",
       "title": "Map of Congo Free State and West Coast of Africa (c. 1887)",
       "source": "https://commons.wikimedia.org/wiki/File:Map_of_Congo_Free_State_and_West_Coast_of_Africa_-_DPLA_-_256c1bf112fad2217acb83e52f220dda.jpg",
       "license": "Public Domain"
@@ -39,21 +40,41 @@
       "license": "Public Domain"
     }
   ],
-  "characterWoodcuts": {
-    "disclosure": "2D woodcut character expression overlays generated with Chairman approval for between-sentence emotional continuity, post-processed into transparent monochrome woodblock plates.",
-    "files": [
+  "pathAWoodcuts": {
+    "disclosure": "Chairman-approved Path A woodcut environmental scene plates and transparent 2D character expression overlays.",
+    "scenes": [
+      "scenes/scene_01_nellie_thames.jpg",
+      "scenes/scene_02_roman_britain.jpg",
+      "scenes/scene_04_fresleven_grass.jpg",
+      "scenes/scene_05_brussels_anteroom.jpg",
+      "scenes/scene_06_company_office.jpg",
+      "scenes/scene_07_doctors_study.jpg",
+      "scenes/scene_08_aunts_parlour.jpg",
+      "scenes/scene_11_matadi_boiler.jpg",
+      "scenes/scene_12_chain_gang.jpg",
+      "scenes/scene_13_grove_of_death.jpg",
+      "scenes/scene_14_accountant_hut.jpg",
+      "scenes/scene_15_caravan_trail.jpg",
+      "scenes/scene_17_manager_hut.jpg",
+      "scenes/scene_19_brickmaker_cabin.jpg",
+      "scenes/scene_20_upriver_moonlight.jpg"
+    ],
+    "portraits": [
       "portraits/marlow-calm.png",
       "portraits/marlow-haunted.png",
       "portraits/knitting-women-knitting.png",
       "portraits/knitting-women-gaze.png",
       "portraits/doctor-measuring.png",
       "portraits/doctor-warning.png",
+      "portraits/aunt-tea.png",
+      "portraits/swede-captain.png",
       "portraits/accountant-immaculate.png",
       "portraits/accountant-annoyed.png",
       "portraits/manager-hollow.png",
       "portraits/manager-calculating.png",
       "portraits/brickmaker-flattering.png",
-      "portraits/brickmaker-probing.png"
+      "portraits/brickmaker-probing.png",
+      "portraits/kurtz-torchbearer-raw.jpg"
     ]
   }
 }

@@ -3,6 +3,7 @@ import type { AudioSettings, ReaderSettings, SceneDef } from '../types';
 export interface BookNavBarProps {
   title: string;
   imprint?: string;
+  bookViewLabel?: string;
   scenes: SceneDef[];
   currentScene: SceneDef;
   totalProgress: number;

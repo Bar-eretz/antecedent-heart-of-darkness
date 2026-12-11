@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'preact/hooks';
-import type { CharacterCue } from '@antecedent/core';
+import type { BeatCharacterCue } from '../content/part1-beats';
 
 export interface CharacterStageProps {
-  cue: CharacterCue | null;
+  cue: BeatCharacterCue | null;
   darkness: number;
 }
 
@@ -25,9 +25,8 @@ export function CharacterStage({ cue, darkness }: CharacterStageProps) {
 
   if (!cue || !currSrc) return null;
 
-  // Slightly darken paper tint inside the portrait as uDarkness rises so it blends into the 3D woodcut
-  const brightness = Math.max(0.74, 1 - darkness * 0.28);
-  const contrast = 1.04 + darkness * 0.14;
+  const brightness = Math.max(0.76, 1 - darkness * 0.24);
+  const contrast = 1.05 + darkness * 0.12;
 
   if (hidden) {
     return (
@@ -35,7 +34,7 @@ export function CharacterStage({ cue, darkness }: CharacterStageProps) {
         type="button"
         class="aw-char-restore"
         onClick={() => setHidden(false)}
-        title={`Show woodcut portrait: ${cue.name}`}
+        title={`Show portrait: ${cue.name}`}
       >
         Portrait: {cue.name}
       </button>
