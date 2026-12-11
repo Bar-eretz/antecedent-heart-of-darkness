@@ -1,0 +1,59 @@
+{
+  "title": "Heart of Darkness",
+  "author": "Joseph Conrad (1857–1924)",
+  "imprint": "Antecedent Works (OPCO-06)",
+  "textSource": {
+    "url": "https://www.gutenberg.org/cache/epub/219/pg219.txt",
+    "status": "Public Domain (1899 Blackwood's / 1902 Book Edition); Gutenberg headers/trademarks stripped",
+    "verifiedBy": "scripts/verify-verbatim.mjs"
+  },
+  "archivalAssets": [
+    {
+      "file": "archival/congo-map-1887.jpg",
+      "title": "Map of Congo Free State and West Coast of Africa (c. 1887)",
+      "source": "https://commons.wikimedia.org/wiki/File:Map_of_Congo_Free_State_and_West_Coast_of_Africa_-_DPLA_-_256c1bf112fad2217acb83e52f220dda.jpg",
+      "license": "Public Domain"
+    },
+    {
+      "file": "archival/congo-map-1890.gif",
+      "title": "Map of Congo Free State (ca. 1890)",
+      "source": "https://commons.wikimedia.org/wiki/File:Map_of_Congo_Free_State_(ca_1890).gif",
+      "license": "Public Domain"
+    },
+    {
+      "file": "archival/stanley-ville-danvers-1885.jpg",
+      "title": "La Ville d'Anvers Steamer (Stanley, 1885)",
+      "source": "https://commons.wikimedia.org/wiki/File:Stanley_Founding_of_Congo_Free_State_226_La_Ville_d_Anvers_steamer.jpg",
+      "license": "Public Domain"
+    },
+    {
+      "file": "archival/stanley-upper-congo-1885.jpg",
+      "title": "The Banks of the Upper Congo (Stanley, 1885)",
+      "source": "https://commons.wikimedia.org/wiki/File:Stanley_Founding_of_Congo_Free_State_95_The_Banks_of_the_Upper_Congo.jpg",
+      "license": "Public Domain"
+    },
+    {
+      "file": "archival/stanley-le-stanley-1885.jpg",
+      "title": "The Sectional Steamer Le Stanley Leaving Vivi Beach (Stanley, 1885)",
+      "source": "https://commons.wikimedia.org/wiki/File:Stanley_Founding_of_Congo_Free_State_264_The_Sectional_Steamer_Le_Stanley_leaving_Vivi_Beach.jpg",
+      "license": "Public Domain"
+    }
+  ],
+  "characterWoodcuts": {
+    "disclosure": "2D woodcut character expression overlays generated with Chairman approval for between-sentence emotional continuity, post-processed into transparent monochrome woodblock plates.",
+    "files": [
+      "portraits/marlow-calm.png",
+      "portraits/marlow-haunted.png",
+      "portraits/knitting-women-knitting.png",
+      "portraits/knitting-women-gaze.png",
+      "portraits/doctor-measuring.png",
+      "portraits/doctor-warning.png",
+      "portraits/accountant-immaculate.png",
+      "portraits/accountant-annoyed.png",
+      "portraits/manager-hollow.png",
+      "portraits/manager-calculating.png",
+      "portraits/brickmaker-flattering.png",
+      "portraits/brickmaker-probing.png"
+    ]
+  }
+}

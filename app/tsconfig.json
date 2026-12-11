@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@antecedent/core": ["../packages/antecedent-core/src/index.ts"],
+      "@antecedent/core/*": ["../packages/antecedent-core/src/*"]
+    }
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "../packages/antecedent-core/src/**/*.ts", "../packages/antecedent-core/src/**/*.tsx"]
+}

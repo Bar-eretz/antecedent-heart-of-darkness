@@ -1,0 +1,69 @@
+{
+  "title": "Heart of Darkness",
+  "author": "Joseph Conrad",
+  "edition": "1899/1902 Public Domain Verbatim Text",
+  "parts": [
+    {
+      "part": 1,
+      "paragraphs": 74,
+      "words": 14258
+    },
+    {
+      "part": 2,
+      "paragraphs": 37,
+      "words": 12053
+    },
+    {
+      "part": 3,
+      "paragraphs": 87,
+      "words": 11593
+    }
+  ],
+  "part1SceneRanges": [
+    {
+      "sceneId": "I.1",
+      "start": 0,
+      "end": 28,
+      "startId": "p1_0001",
+      "endId": "p1_0029",
+      "paragraphs": 29,
+      "words": 4948
+    },
+    {
+      "sceneId": "I.2",
+      "start": 29,
+      "end": 32,
+      "startId": "p1_0030",
+      "endId": "p1_0033",
+      "paragraphs": 4,
+      "words": 1033
+    },
+    {
+      "sceneId": "I.3",
+      "start": 33,
+      "end": 49,
+      "startId": "p1_0034",
+      "endId": "p1_0050",
+      "paragraphs": 17,
+      "words": 3066
+    },
+    {
+      "sceneId": "I.4",
+      "start": 50,
+      "end": 54,
+      "startId": "p1_0051",
+      "endId": "p1_0055",
+      "paragraphs": 5,
+      "words": 1300
+    },
+    {
+      "sceneId": "I.5",
+      "start": 55,
+      "end": 73,
+      "startId": "p1_0056",
+      "endId": "p1_0074",
+      "paragraphs": 19,
+      "words": 3911
+    }
+  ]
+}
