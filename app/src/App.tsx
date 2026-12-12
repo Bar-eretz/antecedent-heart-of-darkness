@@ -19,7 +19,6 @@ import {
 } from './content/part1-beats';
 import { WoodcutEngine, type RiverTelemetry } from './woodcut3d/WoodcutEngine';
 import { HodSoundscape } from './audio/hod-soundscape';
-import { CharacterStage } from './components/CharacterStage';
 import { BookplateCaption } from './components/BookplateCaption';
 import { BeatSkipDrawer } from './components/BeatSkipDrawer';
 import { UnabridgedDrawer } from './components/UnabridgedDrawer';
@@ -149,23 +148,24 @@ export function App() {
     requestAnimationFrame(() => wc.resize());
   }, [currentBeat.id]);
 
-  // Sync Card Progress -> 3D Camera Offset, River Spline T, Marginalia
+  // Sync Card Progress -> 3D Camera Offset, In-Scene Character Cue, River Progress, Marginalia
   useEffect(() => {
     const wc = woodcutRef.current;
     if (!wc) return;
     wc.setDarkness(currentBeat.darkness);
     wc.setCardOffset(currentCard.cameraOffset ?? [0, 0, 0]);
+    wc.setCharacterCue(showCover ? null : (currentCard.characterCue ?? null));
     if (currentBeat.mode === 'river' && saveState.reader.autoPilotEnabled) {
       const denom = Math.max(1, currentBeat.cards.length - 1);
       wc.setRiverT(0.12 + (currentCardIdx / denom) * 0.78);
     }
-    if (currentCard.marginaliaId && !saveState.discoveredMarginalia.includes(currentCard.marginaliaId)) {
+    if (!showCover && currentCard.marginaliaId && !saveState.discoveredMarginalia.includes(currentCard.marginaliaId)) {
       setSaveState((prev) => ({
         ...prev,
         discoveredMarginalia: [...prev.discoveredMarginalia, currentCard.marginaliaId!],
       }));
     }
-  }, [currentBeat.id, currentCard.id, saveState.reader.autoPilotEnabled]);
+  }, [currentBeat.id, currentCard.id, showCover, saveState.reader.autoPilotEnabled]);
 
   useEffect(() => {
     woodcutRef.current?.setAutoPilot(saveState.reader.autoPilotEnabled);
@@ -419,6 +419,89 @@ export function App() {
                 {loupeActive ? 'Loupe Active' : 'Brass Loupe'}
               </button>
             )}
+            {currentBeat.mode === 'river' && (
+              <div class={`aw-helm-panel ${saveState.reader.autoPilotEnabled ? 'is-autopilot' : ''}`}>
+                <div class="aw-helm-gauges">
+                  <div class="aw-gauge">
+                    <span class="aw-mono">SOUNDING</span>
+                    <strong>{leadLineReport ?? riverTelemetry.fathoms}</strong>
+                  </div>
+                  <div class="aw-gauge">
+                    <span class="aw-mono">HELM</span>
+                    <strong>{saveState.reader.autoPilotEnabled ? 'AUTO-PILOT' : 'MANUAL (A/D)'}</strong>
+                  </div>
+                </div>
+                <div class="aw-helm-actions">
+                  <button
+                    type="button"
+                    class={`aw-brass-btn ${spyglass ? 'is-active' : ''}`}
+                    onClick={() => {
+                      const next = !spyglass;
+                      setSpyglass(next);
+                      woodcutRef.current?.setSpyglass(next);
+                    }}
+                  >
+                    Spyglass
+                  </button>
+                  <button type="button" class="aw-brass-btn" onClick={handleSoundLeadLine}>
+                    Lead-Line
+                  </button>
+                  <button
+                    type="button"
+                    class="aw-brass-btn"
+                    onClick={() => soundscape.playSteamWhistle()}
+                  >
+                    Whistle
+                  </button>
+                  {currentBeat.id === 'B16' && (
+                    <button type="button" class="aw-brass-btn" onClick={handlePullCapstan}>
+                      Capstan ({Math.round(riverTelemetry.capstanProgress * 100)}%)
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    class={`aw-brass-btn ${saveState.reader.autoPilotEnabled ? 'is-active' : ''}`}
+                    onClick={() =>
+                      updateReader({ autoPilotEnabled: !saveState.reader.autoPilotEnabled })
+                    }
+                  >
+                    {saveState.reader.autoPilotEnabled ? 'Take Helm' : 'Auto-Pilot'}
+                  </button>
+                </div>
+                {!saveState.reader.autoPilotEnabled && (
+                  <div class="aw-manual-steer">
+                    <button
+                      type="button"
+                      class="aw-brass-btn"
+                      onClick={() => woodcutRef.current?.setRiverControls(-0.65)}
+                    >
+                      ◀ Port
+                    </button>
+                    <input
+                      type="range"
+                      min={0.15}
+                      max={1}
+                      step={0.05}
+                      value={riverTelemetry.throttle}
+                      onInput={(e) =>
+                        woodcutRef.current?.setRiverControls(
+                          riverTelemetry.rudder,
+                          Number((e.target as HTMLInputElement).value)
+                        )
+                      }
+                      aria-label="Boiler Throttle"
+                    />
+                    <button
+                      type="button"
+                      class="aw-brass-btn"
+                      onClick={() => woodcutRef.current?.setRiverControls(0.65)}
+                    >
+                      Starboard ▶
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -431,95 +514,8 @@ export function App() {
           </div>
         )}
 
-        {/* 2D Woodcut Character Portrait Slide-In */}
-        <CharacterStage cue={currentCard.characterCue ?? null} darkness={currentBeat.darkness} />
-
-        {/* Bottom Dock: River Helm Strip (when on river) + Bookplate Caption Card */}
+        {/* Bottom Dock: Bookplate Caption Card */}
         <div class="aw-bottom-dock">
-          {currentBeat.mode === 'river' && (
-            <div class={`aw-helm-panel ${saveState.reader.autoPilotEnabled ? 'is-autopilot' : ''}`}>
-              <div class="aw-helm-gauges">
-                <div class="aw-gauge">
-                  <span class="aw-mono">SOUNDING</span>
-                  <strong>{leadLineReport ?? riverTelemetry.fathoms}</strong>
-                </div>
-                <div class="aw-gauge">
-                  <span class="aw-mono">HELM</span>
-                  <strong>{saveState.reader.autoPilotEnabled ? 'AUTO-PILOT' : 'MANUAL (A/D)'}</strong>
-                </div>
-              </div>
-              <div class="aw-helm-actions">
-                <button
-                  type="button"
-                  class={`aw-brass-btn ${spyglass ? 'is-active' : ''}`}
-                  onClick={() => {
-                    const next = !spyglass;
-                    setSpyglass(next);
-                    woodcutRef.current?.setSpyglass(next);
-                  }}
-                >
-                  Spyglass
-                </button>
-                <button type="button" class="aw-brass-btn" onClick={handleSoundLeadLine}>
-                  Lead-Line
-                </button>
-                <button
-                  type="button"
-                  class="aw-brass-btn"
-                  onClick={() => soundscape.playSteamWhistle()}
-                >
-                  Whistle
-                </button>
-                {currentBeat.id === 'B16' && (
-                  <button type="button" class="aw-brass-btn" onClick={handlePullCapstan}>
-                    Capstan ({Math.round(riverTelemetry.capstanProgress * 100)}%)
-                  </button>
-                )}
-                <button
-                  type="button"
-                  class={`aw-brass-btn ${saveState.reader.autoPilotEnabled ? 'is-active' : ''}`}
-                  onClick={() =>
-                    updateReader({ autoPilotEnabled: !saveState.reader.autoPilotEnabled })
-                  }
-                >
-                  {saveState.reader.autoPilotEnabled ? 'Take Helm' : 'Auto-Pilot'}
-                </button>
-              </div>
-              {!saveState.reader.autoPilotEnabled && (
-                <div class="aw-manual-steer">
-                  <button
-                    type="button"
-                    class="aw-brass-btn"
-                    onClick={() => woodcutRef.current?.setRiverControls(-0.65)}
-                  >
-                    ◀ Port
-                  </button>
-                  <input
-                    type="range"
-                    min={0.15}
-                    max={1}
-                    step={0.05}
-                    value={riverTelemetry.throttle}
-                    onInput={(e) =>
-                      woodcutRef.current?.setRiverControls(
-                        riverTelemetry.rudder,
-                        Number((e.target as HTMLInputElement).value)
-                      )
-                    }
-                    aria-label="Boiler Throttle"
-                  />
-                  <button
-                    type="button"
-                    class="aw-brass-btn"
-                    onClick={() => woodcutRef.current?.setRiverControls(0.65)}
-                  >
-                    Starboard ▶
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
           <BookplateCaption
             beat={currentBeat}
             card={currentCard}

@@ -75,6 +75,20 @@
       "portraits/brickmaker-flattering.png",
       "portraits/brickmaker-probing.png",
       "portraits/kurtz-torchbearer-raw.jpg"
+    ],
+    "layers": [
+      "layers/fg-ship-rigging.png",
+      "layers/fg-victorian-arch.png",
+      "layers/fg-jungle-lianas.png",
+      "layers/fg-cabin-frame.png",
+      "layers/fg-marsh-reeds.png",
+      "layers/river-bow-steamer.png",
+      "layers/river-tree-palm.png",
+      "layers/river-tree-canopy.png",
+      "layers/river-tree-mangrove.png",
+      "layers/river-gunboat-woodcut.png",
+      "layers/river-wreck-woodcut.png",
+      "layers/river-fire-shed-woodcut.png"
     ]
   }
 }

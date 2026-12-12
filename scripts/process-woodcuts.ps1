@@ -160,3 +160,142 @@ foreach ($sp in $scenePrefixes) {
 # Copy Wikimedia 1887 Congo chart as scene_03_map_snake.jpg
 Copy-Item "D:\antecedent-works\heart-of-darkness\app\public\assets\archival\congo-map-1887.jpg" (Join-Path $scenesDir "scene_03_map_snake.jpg") -Force
 Write-Output "Copied Wikimedia 1887 Congo map to scene_03_map_snake.jpg"
+
+# 4. Process Transparent Diorama Foreground & River Woodcut Layers -> app/public/assets/layers/*.png
+$layersDir = "D:\antecedent-works\heart-of-darkness\app\public\assets\layers"
+if (-not (Test-Path $layersDir)) { New-Item -ItemType Directory -Path $layersDir -Force | Out-Null }
+
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+
+public static class WoodcutLayerProcessor {
+  public static void ProcessLayer(string srcPath, string dstPath, int targetW, int targetH, bool centerSeeds, bool bowSeeds) {
+    using (var raw = new Bitmap(srcPath)) {
+      int w = targetW;
+      int h = targetH;
+      if (w <= 0 || h <= 0) {
+        double scale = Math.Min(900.0 / raw.Width, 900.0 / raw.Height);
+        if (scale > 1.0) scale = 1.0;
+        w = Math.Max(1, (int)Math.Round(raw.Width * scale));
+        h = Math.Max(1, (int)Math.Round(raw.Height * scale));
+      }
+
+      using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
+        using (var g = Graphics.FromImage(bmp)) {
+          g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+          g.SmoothingMode = SmoothingMode.HighQuality;
+          g.DrawImage(raw, 0, 0, w, h);
+        }
+
+        var rect = new Rectangle(0, 0, w, h);
+        var data = bmp.LockBits(rect, ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+        int stride = data.Stride;
+        byte[] buf = new byte[stride * h];
+        Marshal.Copy(data.Scan0, buf, 0, buf.Length);
+
+        bool[] visited = new bool[w * h];
+        var queue = new Queue<int>(w * 4);
+
+        Func<int, double> lumAt = (int idx) => {
+          int off = idx * 4;
+          return 0.299 * buf[off + 2] + 0.587 * buf[off + 1] + 0.114 * buf[off];
+        };
+
+        Action<int, int> trySeed = (int sx, int sy) => {
+          if (sx < 0 || sx >= w || sy < 0 || sy >= h) return;
+          int idx = sy * w + sx;
+          if (visited[idx]) return;
+          if (lumAt(idx) >= 224.0) {
+            visited[idx] = true;
+            queue.Enqueue(idx);
+          }
+        };
+
+        for (int x = 0; x < w; x++) { trySeed(x, 0); trySeed(x, h - 1); }
+        for (int y = 0; y < h; y++) { trySeed(0, y); trySeed(w - 1, y); }
+
+        if (centerSeeds) {
+          trySeed(w / 2, h / 2);
+          trySeed(w / 2, (int)(h * 0.35));
+          trySeed(w / 2, (int)(h * 0.65));
+          trySeed((int)(w * 0.35), h / 2);
+          trySeed((int)(w * 0.65), h / 2);
+        }
+        if (bowSeeds) {
+          trySeed(w / 2, 10);
+          trySeed(w / 2, (int)(h * 0.25));
+          trySeed(w / 4, (int)(h * 0.2));
+          trySeed((int)(3 * w / 4), (int)(h * 0.2));
+        }
+
+        int[] dx = { 1, -1, 0, 0 };
+        int[] dy = { 0, 0, 1, -1 };
+
+        while (queue.Count > 0) {
+          int cur = queue.Dequeue();
+          int cx = cur % w;
+          int cy = cur / w;
+          int off = cur * 4;
+          double lum = 0.299 * buf[off + 2] + 0.587 * buf[off + 1] + 0.114 * buf[off];
+
+          if (lum >= 240.0) {
+            buf[off + 3] = 0;
+          } else {
+            double alphaRatio = Math.Max(0.0, Math.Min(1.0, (240.0 - lum) / 28.0));
+            buf[off + 3] = (byte)Math.Round(alphaRatio * 255.0);
+          }
+
+          if (lum >= 222.0) {
+            for (int d = 0; d < 4; d++) {
+              int nx = cx + dx[d];
+              int ny = cy + dy[d];
+              if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+              int nidx = ny * w + nx;
+              if (visited[nidx]) continue;
+              if (lumAt(nidx) >= 214.0) {
+                visited[nidx] = true;
+                queue.Enqueue(nidx);
+              }
+            }
+          }
+        }
+
+        Marshal.Copy(buf, 0, data.Scan0, buf.Length);
+        bmp.UnlockBits(data);
+        bmp.Save(dstPath, ImageFormat.Png);
+      }
+    }
+  }
+}
+"@
+
+$layerSpecs = @(
+  @{ prefix = "fg_ship_rigging_"; out = "fg-ship-rigging.png"; w = 1280; h = 720; center = $true; bow = $false },
+  @{ prefix = "fg_victorian_arch_"; out = "fg-victorian-arch.png"; w = 1280; h = 720; center = $true; bow = $false },
+  @{ prefix = "fg_jungle_lianas_"; out = "fg-jungle-lianas.png"; w = 1280; h = 720; center = $true; bow = $false },
+  @{ prefix = "fg_cabin_frame_"; out = "fg-cabin-frame.png"; w = 1280; h = 720; center = $true; bow = $false },
+  @{ prefix = "fg_marsh_reeds_"; out = "fg-marsh-reeds.png"; w = 1280; h = 720; center = $true; bow = $false },
+  @{ prefix = "river_bow_steamer_"; out = "river-bow-steamer.png"; w = 1280; h = 720; center = $false; bow = $true },
+  @{ prefix = "river_tree_palm_"; out = "river-tree-palm.png"; w = 0; h = 0; center = $false; bow = $false },
+  @{ prefix = "river_tree_canopy_"; out = "river-tree-canopy.png"; w = 0; h = 0; center = $false; bow = $false },
+  @{ prefix = "river_tree_mangrove_"; out = "river-tree-mangrove.png"; w = 0; h = 0; center = $false; bow = $false },
+  @{ prefix = "river_gunboat_woodcut_"; out = "river-gunboat-woodcut.png"; w = 0; h = 0; center = $false; bow = $false },
+  @{ prefix = "river_wreck_woodcut_"; out = "river-wreck-woodcut.png"; w = 0; h = 0; center = $false; bow = $false },
+  @{ prefix = "river_fire_shed_woodcut_"; out = "river-fire-shed-woodcut.png"; w = 0; h = 0; center = $false; bow = $false }
+)
+
+foreach ($spec in $layerSpecs) {
+  $src = Get-ChildItem -Path $artifactDir -Filter "$($spec.prefix)*.jpg" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if (-not $src) {
+    Write-Warning "Missing layer image $($spec.prefix)"
+    continue
+  }
+  $dstPath = Join-Path $layersDir $spec.out
+  [WoodcutLayerProcessor]::ProcessLayer($src.FullName, $dstPath, $spec.w, $spec.h, $spec.center, $spec.bow)
+  Write-Output "Saved transparent layer $($spec.out) from $($src.Name)"
+}

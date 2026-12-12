@@ -375,11 +375,12 @@ body,
   top: 12px;
   left: 14px;
   right: 14px;
-  z-index: 10;
+  z-index: 12;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: center;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 8px;
   pointer-events: none;
 }
 
@@ -396,8 +397,11 @@ body,
 
 .aw-stage-tools {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
   pointer-events: auto;
+  max-width: 100%;
 }
 
 .aw-anchor-pill {
@@ -413,117 +417,6 @@ body,
 .aw-anchor-pill.is-active {
   background: var(--aw-ink);
   color: var(--aw-paper);
-}
-
-/* 2D Woodcut Character Portrait Slide-In (above bottom dock) */
-.aw-char-stage {
-  position: absolute;
-  bottom: 158px;
-  z-index: 11;
-  width: clamp(190px, 22vw, 290px);
-  pointer-events: none;
-  animation: awSlideIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.aw-char-stage.is-left {
-  left: 24px;
-}
-
-.aw-char-stage.is-right {
-  right: 24px;
-}
-
-@keyframes awSlideIn {
-  from {
-    opacity: 0;
-    transform: translateX(-24px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.aw-char-frame {
-  position: relative;
-  width: 100%;
-  pointer-events: auto;
-}
-
-.aw-char-img {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-height: 44vh;
-  object-fit: contain;
-  filter: drop-shadow(0 8px 22px rgba(10, 7, 5, 0.55));
-  transition: opacity 0.4s ease, filter 0.35s ease;
-}
-
-.aw-char-img.is-fading-out {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-}
-
-.aw-char-plate {
-  position: relative;
-  margin-top: -8px;
-  padding: 7px 10px;
-  background: rgba(243, 234, 216, 0.94);
-  border: 1px solid var(--aw-ink);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
-}
-
-.aw-char-meta {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding-right: 18px;
-}
-
-.aw-char-name {
-  font-family: var(--aw-mono);
-  font-size: 10.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.aw-char-role {
-  font-size: 12px;
-  font-style: italic;
-  color: var(--aw-ink-muted);
-}
-
-.aw-char-caption {
-  margin: 3px 0 0;
-  font-size: 12.5px;
-  font-style: italic;
-  line-height: 1.3;
-}
-
-.aw-char-hide {
-  position: absolute;
-  top: 5px;
-  right: 6px;
-  border: none;
-  background: transparent;
-  color: var(--aw-ink-muted);
-  cursor: pointer;
-  font-size: 12px;
-}
-
-.aw-char-restore {
-  position: absolute;
-  top: 52px;
-  left: 14px;
-  z-index: 12;
-  padding: 5px 10px;
-  background: rgba(243, 234, 216, 0.92);
-  border: 1px solid var(--aw-ink);
-  font-family: var(--aw-mono);
-  font-size: 10.5px;
-  cursor: pointer;
 }
 
 /* Bottom Dock: Bookplate Caption + Optional River Helm Bar */
@@ -642,6 +535,10 @@ body,
 }
 
 .aw-speaker-tag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
   font-family: var(--aw-mono);
   font-size: 10.5px;
   letter-spacing: 0.09em;
@@ -650,11 +547,17 @@ body,
   margin-bottom: 3px;
 }
 
+.aw-speaker-role {
+  color: var(--aw-ink-soft);
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+}
+
 .aw-bookplate-text {
   margin: 0;
   font-size: var(--aw-prose-size);
   line-height: 1.54;
-  max-height: 22vh;
+  max-height: 20vh;
   overflow-y: auto;
 }
 
@@ -690,14 +593,14 @@ body,
   gap: 8px;
 }
 
-/* River Controls (Docked cleanly above caption or top-right) */
+/* River Controls (Docked cleanly top-right) */
 .aw-landmark-pill {
   position: absolute;
-  top: 52px;
-  right: 16px;
+  top: 72px;
+  right: 14px;
   max-width: 310px;
-  z-index: 12;
-  padding: 10px 12px;
+  z-index: 11;
+  padding: 9px 12px;
   background: rgba(243, 234, 216, 0.94);
   border: 1px solid var(--aw-ink);
   pointer-events: auto;
@@ -716,15 +619,17 @@ body,
 }
 
 .aw-helm-panel {
-  width: min(820px, 100%);
-  display: flex;
+  width: auto;
+  max-width: 100%;
+  display: inline-flex;
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
-  padding: 7px 12px;
+  padding: 5px 10px;
   background: rgba(243, 234, 216, 0.9);
-  border: 1px solid var(--aw-ink);
+  border: 1px solid rgba(30, 23, 18, 0.45);
+  backdrop-filter: blur(4px);
   pointer-events: auto;
 }
 
@@ -1004,15 +909,10 @@ body,
   color: var(--aw-ink-muted);
 }
 
-@media (max-width: 1380px) and (min-width: 1024px) {
-  .aw-char-stage {
-    bottom: 208px;
-    width: 200px;
-  }
-}
-
 @media (max-width: 1023px) {
   .aw-navbar {
+    max-width: 100vw;
+    overflow: hidden;
     padding: 0 8px;
     gap: 6px;
   }
@@ -1025,9 +925,12 @@ body,
   }
 
   .aw-nav-right {
-    flex: 1;
+    min-width: 0;
+    flex: 1 1 auto;
     justify-content: flex-start;
     overflow-x: auto;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
     gap: 4px;
   }
@@ -1037,40 +940,48 @@ body,
   }
 
   .aw-btn {
-    padding: 0 6px;
-    font-size: 10px;
+    flex-shrink: 0;
+    padding: 0 5px;
+    font-size: 9.5px;
     height: 26px;
+  }
+
+  .aw-stage-overlay-top {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
   }
 
   .aw-beat-header {
     font-size: 11px;
-    max-width: 68%;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    align-self: flex-start;
   }
 
-  .aw-char-stage {
-    width: 126px;
-    top: 52px;
-    bottom: auto;
+  .aw-stage-tools {
+    justify-content: flex-start;
   }
 
-  .aw-char-img {
-    max-height: 22vh;
+  .aw-helm-panel {
+    width: 100%;
+    justify-content: space-between;
+    padding: 5px 8px;
+    gap: 6px;
   }
 
-  .aw-char-stage.is-left {
-    left: 10px;
+  .aw-helm-gauges {
+    gap: 10px;
   }
 
-  .aw-char-stage.is-right {
-    right: 10px;
-  }
-
-  .aw-char-caption,
-  .aw-char-role {
-    display: none;
+  .aw-brass-btn {
+    padding: 3px 6px;
+    font-size: 9.5px;
   }
 
   .aw-bottom-dock {
@@ -1079,19 +990,17 @@ body,
   }
 
   .aw-bookplate-card {
-    padding: 10px 12px;
+    padding: 8px 10px;
   }
 
   .aw-bookplate-text {
-    font-size: 16px;
-    max-height: 24vh;
-  }
-
-  .aw-helm-panel {
-    padding: 6px 8px;
+    font-size: 14.5px;
+    line-height: 1.44;
+    max-height: 17vh;
   }
 
   .aw-landmark-pill {
+    top: 116px;
     left: 8px;
     right: 8px;
     max-width: none;

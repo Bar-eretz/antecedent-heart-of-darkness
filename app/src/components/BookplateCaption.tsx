@@ -101,8 +101,13 @@ export function BookplateCaption(props: BookplateCaptionProps) {
           </div>
         </div>
 
-        {props.card.speaker && (
-          <div class="aw-speaker-tag">{props.card.speaker}</div>
+        {(props.card.speaker || props.card.characterCue) && (
+          <div class="aw-speaker-tag">
+            <span>{props.card.speaker ?? props.card.characterCue?.name}</span>
+            {props.card.characterCue?.role && (
+              <span class="aw-speaker-role"> · {props.card.characterCue.role}</span>
+            )}
+          </div>
         )}
 
         <p class="aw-bookplate-text">{props.card.text}</p>

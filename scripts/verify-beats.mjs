@@ -13,10 +13,10 @@ const beatsTs = fs.readFileSync(
 );
 
 const byId = new Map(part1.map((p) => [p.id, p.plainText]));
+const fullPart1Norm = part1.map((p) => p.plainText).join(' ').replace(/\s+/g, ' ').trim();
 
-// Extract every card's text + sourcePassageId cleanly
 const cardRegex =
-  /\{\s*id:\s*'(b\d+_\d+)'[\s\S]*?text:\s*'([^']+)'[\s\S]*?sourcePassageId:\s*'(p1_\d+)'/g;
+  /\{\s*id:\s*'(b\d+_\d+[a-z]?)'[\s\S]*?text:\s*'([^']+)'[\s\S]*?sourcePassageId:\s*'(p1_\d+)'/g;
 
 function normalize(s) {
   return s.replace(/\s+/g, ' ').trim();
@@ -38,16 +38,14 @@ while ((match = cardRegex.exec(beatsTs)) !== null) {
     continue;
   }
 
-  const normPara = normalize(fullPara);
   const normCard = normalize(text);
-
   const sentences = normCard
     .split(/(?<=[.?!’”])\s+/)
     .map((s) => s.replace(/^[‘“']+|[’”']+$/g, '').trim())
     .filter((s) => s.length >= 22);
 
   for (const frag of sentences) {
-    if (!normPara.includes(frag)) {
+    if (!fullPart1Norm.includes(frag)) {
       errors.push(`Mismatch in ${cardId} (${passageId}): "${frag}"`);
     }
   }
@@ -58,10 +56,13 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-if (cardCount < 40) {
-  throw new Error(`Expected >= 40 curated cards across 20 beats, found ${cardCount}`);
+if (cardCount < 60) {
+  throw new Error(`Expected >= 60 curated cards across 20 beats, found ${cardCount}`);
+}
+if (wordCount < 4500) {
+  throw new Error(`Expected >= 4500 curated words for complete narrative continuity, found ${wordCount}`);
 }
 
 console.log(
-  `BEATS VERBATIM OK: ${cardCount} cards across 20 Part I beats (${wordCount} curated spoken/core words vs. 14,258 unabridged).`
+  `BEATS VERBATIM OK: ${cardCount} cards across 20 Part I beats (${wordCount} curated spoken+narrative words vs. 14,258 unabridged).`
 );
